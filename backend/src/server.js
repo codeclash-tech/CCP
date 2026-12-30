@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import morgan from "morgan";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,17 @@ app.use(executionPerformanceMiddleware);
 
 // Request logging
 app.use(morgan(config.LOG_LEVEL || "dev"));
+
+// Gzip/deflate responses for bandwidth efficiency under load.
+app.use(
+  compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      if (req.headers["x-no-compression"]) return false;
+      return compression.filter(req, res);
+    },
+  }),
+);
 
 // Security middleware (Helmet, CORS, Rate Limiting)
 securityMiddleware(app);
@@ -121,11 +133,38 @@ export async function start() {
     60 * 60 * 1000,
   );
 
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
     console.log(`Health check: http://localhost:${PORT}/api/health`);
     console.log(`Environment: ${config.NODE_ENV}`);
   });
+
+  // Keep-alive tuning: keep idle sockets around for reuse so bursts of
+  // requests from 100+ concurrent participants reuse connections instead of
+  // repeatedly re-handshaking and exhausting file descriptors.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.maxHeadersCount = 64;
+  // Reject excessively slow / oversized request bodies earlier.
+  server.requestTimeout = 120_000;
+
+  // Never let a stray rejection crash the whole process for everyone.
+  process.on("unhandledRejection", (reason) => {
+    console.error("[Process] Unhandled rejection:", reason);
+  });
+  process.on("uncaughtException", (error) => {
+    console.error("[Process] Uncaught exception:", error);
+  });
+
+  // Graceful shutdown so in-flight requests finish cleanly on deploys/restarts.
+  const shutdown = (signal) => {
+    console.log(`[Process] ${signal} received; shutting down gracefully.`);
+    server.close(() => process.exit(0));
+    // Force-exit if connections hang.
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }
 
 if (

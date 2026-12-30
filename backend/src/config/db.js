@@ -20,6 +20,12 @@ export async function connectDB() {
     const db = await mongoose.connect(MONGODB_URI, {
       serverSelectionTimeoutMS: 10000,
       socketTimeoutMS: 45000,
+      // Connection pool tuned for institutional load (100+ concurrent users).
+      maxPoolSize: 50,
+      minPoolSize: 5,
+      maxIdleTimeMS: 30000,
+      // Fail fast instead of queuing indefinitely.
+      waitQueueTimeoutMS: 10000,
     });
 
     isConnected = db.connections[0].readyState === 1;

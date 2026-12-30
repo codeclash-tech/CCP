@@ -14,6 +14,7 @@ import {
 import api from "../services/api";
 import PageSkeleton from "../components/layout/PageSkeleton";
 import AdminQuestions from "./AdminQuestions.jsx";
+import CopyButton from "../components/common/CopyButton";
 import "./WeeklyAdminAssessment.css";
 
 function toIstDateTimeInput(value) {
@@ -647,20 +648,48 @@ export default function GlobalChallengeAdmin({ view = "today" }) {
                 <p>{previewQuestion.difficulty || "Question"} · {previewQuestion.category || "Custom"}</p>
                 <h2 id="weekly-question-preview-title">{previewQuestion.title}</h2>
               </div>
-              <button
-                type="button"
-                className="weekly-rotation-order"
-                onClick={() => setPreviewQuestion(null)}
-                aria-label="Close question preview"
-              ><X size={17} /></button>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <CopyButton
+                  text={`${previewQuestion.title || ""}\n\n${previewQuestion.description || ""}${
+                    previewQuestion.constraints
+                      ? `\n\nConstraints:\n${previewQuestion.constraints}`
+                      : ""
+                  }`}
+                  label="Copy statement"
+                  title="Copy the full problem statement"
+                />
+                <button
+                  type="button"
+                  className="weekly-rotation-order"
+                  onClick={() => setPreviewQuestion(null)}
+                  aria-label="Close question preview"
+                ><X size={17} /></button>
+              </div>
             </header>
             <p className="weekly-question-preview-description">{previewQuestion.description}</p>
             {previewQuestion.constraints && (
-              <section><h3>Constraints</h3><p>{previewQuestion.constraints}</p></section>
+              <section>
+                <h3>Constraints</h3>
+                <p>{previewQuestion.constraints}</p>
+                <CopyButton
+                  text={previewQuestion.constraints}
+                  label="Copy constraints"
+                  title="Copy constraints"
+                />
+              </section>
             )}
             {(previewQuestion.examples || []).map((example, index) => (
               <section key={`${index}-${example.input}`}>
-                <h3>Example {index + 1}</h3>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <h3>Example {index + 1}</h3>
+                  <CopyButton
+                    text={`Input:\n${example.input}\nOutput:\n${example.output}${
+                      example.explanation ? `\nExplanation:\n${example.explanation}` : ""
+                    }`}
+                    label="Copy example"
+                    title="Copy this example (input + output)"
+                  />
+                </div>
                 <pre>
                   <strong>Input</strong>{"\n"}{example.input}
                   {"\n"}<strong>Output</strong>{"\n"}{example.output}

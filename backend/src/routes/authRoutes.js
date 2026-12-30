@@ -1,5 +1,5 @@
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import {
   requestOTP,
   verifyOTP,
@@ -38,11 +38,26 @@ const router = Router();
  * `skipSuccessfulRequests` is used on verify-otp so only FAILED attempts
  * count toward the brute-force budget.
  */
+// Account-aware key: throttle one (account + network) pair without lumping
+// every user behind a shared institutional NAT into the same bucket. A whole
+// classroom of 100+ students can sign in while a single account is still
+// brute-force limited.
+function accountAndNetworkKey(req) {
+  const account = String(
+    req.body?.email || req.body?.userId || req.body?.identifier || "",
+  )
+    .trim()
+    .toLowerCase();
+  const network = ipKeyGenerator(req.ip || "0.0.0.0");
+  return account ? `acct:${account}:${network}` : `ip:${network}`;
+}
+
 const requestOtpLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 3, // 3 requests per IP per window
+  max: 3, // 3 requests per (email + IP) per window
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: accountAndNetworkKey,
   message: {
     error: "Too many OTP requests. Please try again in 15 minutes.",
   },
@@ -53,6 +68,7 @@ const passwordLoginLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: accountAndNetworkKey,
   message: {
     error: "Too many sign-in attempts. Please try again in 15 minutes.",
   },
@@ -60,9 +76,10 @@ const passwordLoginLimiter = rateLimit({
 
 const verifyOtpLimiter = rateLimit({
   windowMs: 5 * 60 * 1000, // 5 minutes
-  max: 5, // 5 requests per IP per window
+  max: 5, // 5 requests per (account + IP) per window
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: accountAndNetworkKey,
   skipSuccessfulRequests: true, // only count failed attempts
   message: {
     error:
@@ -75,6 +92,7 @@ const resendOtpLimiter = rateLimit({
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: accountAndNetworkKey,
   message: {
     error: "Too many resend requests. Please try again later.",
   },
@@ -85,6 +103,7 @@ const passwordResetLimiter = rateLimit({
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: accountAndNetworkKey,
   message: {
     error: "Too many password reset attempts. Please try again later.",
   },

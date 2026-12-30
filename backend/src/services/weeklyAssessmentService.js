@@ -309,7 +309,12 @@ export function resolveDailyQuestion(assignment) {
     throw requestError("The assigned daily question snapshot is incomplete.", 503);
   }
   question.id = String(assignment.challengeId);
-  question.testCases = getChallengeTestCases(question);
+  const allTestCases = getChallengeTestCases(question);
+  // Hidden test cases are intentionally excluded from participant payloads.
+  question.testCases = allTestCases.filter((testCase) => !testCase.isHidden);
+  question.hiddenTestCaseCount = allTestCases.filter(
+    (testCase) => testCase.isHidden,
+  ).length;
   delete question.visibleTestCases;
   delete question.hiddenTestCases;
   return question;

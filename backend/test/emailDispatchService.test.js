@@ -44,7 +44,7 @@ test("sends the existing verification email through Resend", async () => {
     assert.equal(authorizationHeaderPresent, true);
     assert.equal(requestBody.from, "CodeClash <no-reply@example.com>");
     assert.deepEqual(requestBody.to, ["person@example.com"]);
-    assert.equal(requestBody.subject, "Verify your CodeClash account");
+    assert.equal(requestBody.subject, "Verify your COGNICLASH account");
     assert.match(requestBody.html, /name="viewport"/);
     assert.match(requestBody.html, /012345/);
     assert.match(requestBody.text, /012345/);
@@ -80,7 +80,7 @@ test("uses the password-reset purpose and subject", async () => {
     );
 
     assert.equal(result.success, true);
-    assert.equal(requestBody.subject, "Reset your CodeClash password");
+    assert.equal(requestBody.subject, "Reset your COGNICLASH password");
     assert.match(requestBody.html, /Your password reset code/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -115,7 +115,7 @@ test("uses the creator-verification purpose and expiry in the email", async () =
     assert.equal(result.success, true);
     assert.equal(
       requestBody.subject,
-      "Verify your email to create a CodeClash battle",
+      "Verify your email to create a COGNICLASH battle",
     );
     assert.match(requestBody.html, /Your creator verification code/);
     assert.match(requestBody.text, /expires in 2 minutes/);

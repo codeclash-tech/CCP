@@ -27,11 +27,20 @@ function slugify(value) {
 
 function normalizeTestCases(testCases) {
   return (Array.isArray(testCases) ? testCases : [])
-    .filter((tc) => tc && (tc.input || tc.expectedOutput))
+    .filter((tc) =>
+      tc &&
+      (
+        tc.input ||
+        tc.expectedOutput ||
+        (tc.parameterValues && Object.keys(tc.parameterValues).length > 0)
+      ),
+    )
     .map((tc) => ({
       input: String(tc.input || '').trim(),
       expectedOutput: String(tc.expectedOutput || '').trim(),
       description: tc.description || '',
+      ...(tc.parameterValues ? { parameterValues: tc.parameterValues } : {}),
+      ...(tc.isHidden ? { isHidden: true } : {}),
     }));
 }
 

@@ -161,6 +161,7 @@ export default function BattleRoom() {
   const { user } = useAuth();
 
   const [joinCode, setJoinCode] = useState(location.state?.joinRoomCode || "");
+  const [joinTeamName, setJoinTeamName] = useState("");
   const [joinError, setJoinError] = useState("");
   const [joining, setJoining] = useState(false);
   const [activeTab, setActiveTab] = useState(
@@ -215,7 +216,7 @@ export default function BattleRoom() {
     setJoinError("");
     setJoining(true);
     try {
-      await joinRoom(joinCode.trim().toUpperCase());
+      await joinRoom(joinCode.trim().toUpperCase(), joinTeamName.trim());
       navigate(`/battle-room/${joinCode.trim().toUpperCase()}/challenge`);
     } catch (err) {
       setJoinError(err.message || "Failed to join room. Check the key and try again.");
@@ -455,6 +456,31 @@ export default function BattleRoom() {
                 }}
                 onKeyDown={(e) => e.key === "Enter" && handleJoin()}
               />
+              <input
+                type="text"
+                value={joinTeamName}
+                onChange={(e) => setJoinTeamName(e.target.value)}
+                placeholder="Team name (optional)"
+                maxLength={60}
+                aria-label="Team name (optional)"
+                title="Optional team name shown on leaderboards"
+                style={{
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border-color)",
+                  borderRadius: 6,
+                  padding: "9px 12px",
+                  color: "var(--text-primary)",
+                  fontSize: 13,
+                  fontFamily: "var(--font-ui)",
+                  outline: "none",
+                }}
+                onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+              />
+              {joinTeamName.trim() && (
+                <span style={{ color: "var(--text-muted)", fontSize: 11.5 }}>
+                  Team name will appear on the leaderboard.
+                </span>
+              )}
               {joinError && (
                 <div role="alert" style={{ color: "var(--color-danger)", fontSize: 12, fontFamily: "var(--font-ui)" }}>
                   {joinError}

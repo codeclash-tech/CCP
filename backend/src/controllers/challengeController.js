@@ -15,10 +15,17 @@ import {
   getWindowStart,
 } from "../utils/challengeWindow.js";
 
+const DESKTOP_APP_ORIGINS = new Set([
+  "codeclash://app",
+  "cogniclash://app",
+]);
+
 export function isLocallyValidatedDesktopRequest(req) {
+  const origin = req.headers?.origin;
   return (
     req.user?.role === "ADMIN" &&
-    req.headers?.origin === "COGNICLASH://app" &&
+    typeof origin === "string" &&
+    DESKTOP_APP_ORIGINS.has(origin.toLowerCase()) &&
     req.body?.referenceSolutionValidatedLocally === true
   );
 }

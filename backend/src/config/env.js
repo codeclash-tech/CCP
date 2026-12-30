@@ -25,7 +25,9 @@ const optionalVars = {
       : "http://localhost:8080/api/v1/execute",
   SECURE_CODE_ENGINE_TIMEOUT_MS: "120000",
   RATE_LIMIT_WINDOW_MS: "900000",
-  RATE_LIMIT_MAX: "300",
+  // Per-user default. Battle participants legitimately poll every few seconds
+  // during a live room, so allow enough headroom to avoid throttling them.
+  RATE_LIMIT_MAX: "1200",
   OTP_EXPIRY_MINUTES: "5",
   OTP_TTL_SECONDS: "300",
   OTP_MAX_ATTEMPTS: "3",

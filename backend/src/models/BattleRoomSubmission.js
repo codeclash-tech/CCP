@@ -218,6 +218,9 @@ const battleRoomSubmissionSchema = new mongoose.Schema(
     participantEmail: { type: String, trim: true, lowercase: true, default: "" },
     participantName: { type: String, default: "Participant", trim: true },
     participantOrganization: { type: String, default: "Unspecified", trim: true },
+    // Optional team name supplied by a participant when joining a battle.
+    // Shown on leaderboards when present.
+    teamName: { type: String, trim: true, maxlength: 60, default: "" },
     questionResults: [questionResultSchema],
     totalScore: {
       type: Number,
@@ -325,6 +328,7 @@ battleRoomSubmissionSchema.methods.toPublicJSON = function () {
     userId: this.userId,
     participantName: this.participantName,
     participantOrganization: this.participantOrganization,
+    teamName: this.teamName || "",
     totalScore:
       this.status === "COMPLETED" || this.status === "DISQUALIFIED"
         ? this.totalScore

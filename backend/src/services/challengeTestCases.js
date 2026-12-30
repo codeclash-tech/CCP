@@ -16,7 +16,10 @@ export function getChallengeTestCases(challenge) {
     ? [
         ...canonicalCases,
         ...(Array.isArray(challenge?.hiddenTestCases)
-          ? challenge.hiddenTestCases
+          ? challenge.hiddenTestCases.map((testCase) => ({
+              ...testCase,
+              isHidden: true,
+            }))
           : []),
       ]
     : [
@@ -24,8 +27,21 @@ export function getChallengeTestCases(challenge) {
           ? challenge.visibleTestCases
           : []),
         ...(Array.isArray(challenge?.hiddenTestCases)
-          ? challenge.hiddenTestCases
+          ? challenge.hiddenTestCases.map((testCase) => ({
+              ...testCase,
+              isHidden: true,
+            }))
           : []),
       ];
   return uniqueCases(legacyCases);
+}
+
+/**
+ * Participant-facing view of test cases: strips every case marked hidden.
+ * Hidden cases are still used server-side for grading.
+ */
+export function getVisibleChallengeTestCases(challenge) {
+  return getChallengeTestCases(challenge).filter(
+    (testCase) => !testCase?.isHidden,
+  );
 }

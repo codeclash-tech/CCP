@@ -4,7 +4,6 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { ROLE_NAVIGATION } from "../../routes/roleNavigation";
 import { getAssessmentRole } from "../../routes/roleAccess";
 import { useAuth } from "../../context/AuthContext";
-import brandIcon from "../../../../desktop/assets/codeclash.ico";
 
 export default function RoleNavigation({ open = false, onNavigate, onToggle }) {
   const { user, signOut } = useAuth();
@@ -34,15 +33,12 @@ export default function RoleNavigation({ open = false, onNavigate, onToggle }) {
       className={`role-navigation${open ? " is-open" : ""}`}
     >
       <div className="role-navigation-header">
-        <NavLink
-          to="/"
-          className="role-navigation-brand"
-          aria-label="CogniClash evaluation platform home"
-          onClick={onNavigate}
-        >
-          <img src={brandIcon} alt="" />
-          <span>CogniClash</span>
-        </NavLink>
+        <p className="role-navigation-welcome">
+          Welcome,{" "}
+          {user?.organization && user.organization !== "Unspecified"
+            ? user.organization
+            : user.name || "there"}
+        </p>
         <button
           type="button"
           className="role-navigation-mobile-toggle"
@@ -58,12 +54,6 @@ export default function RoleNavigation({ open = false, onNavigate, onToggle }) {
           )}
         </button>
       </div>
-      <p className="role-navigation-welcome">
-        Welcome,{" "}
-        {user?.organization && user.organization !== "Unspecified"
-          ? user.organization
-          : user.name || "there"}
-      </p>
       <p className="role-navigation-caption">Evaluation platform</p>
       <nav className="role-navigation-links" aria-label="Main navigation">
         {links.map(({ path, label, icon: Icon }) => (

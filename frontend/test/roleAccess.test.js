@@ -99,7 +99,7 @@ test("role navigation keeps admin links exclusive and removes settings/create sh
     ROLE_NAVIGATION[ASSESSMENT_ROLES.SUPER_ADMIN]
       .filter(({ path }) => path.startsWith("/admin"))
       .map(({ path }) => path),
-    ["/admin/weekly-assessment", "/admin/questions", "/admin/rankings", "/admin/learning"],
+    ["/admin", "/admin/organisations", "/admin/learning"],
   );
   assert.equal(
     ROLE_NAVIGATION[ASSESSMENT_ROLES.CANDIDATE].find(({ path }) => path === "/learning")
@@ -127,11 +127,15 @@ test("role navigation keeps admin links exclusive and removes settings/create sh
 test("every role navigation destination has an existing or explicit route", () => {
   const existingRoutes = new Set([
     "/",
+    "/challenges",
     "/battle-room",
     "/battle-room/create",
     "/profile",
     "/learning",
+    "/admin",
+    "/admin/organisations",
     "/admin/learning",
+    "/organisation",
   ]);
   for (const navigationItems of Object.values(ROLE_NAVIGATION)) {
     for (const { path } of navigationItems) {
@@ -144,13 +148,11 @@ test("every role navigation destination has an existing or explicit route", () =
   }
 });
 
-test("legacy results and participant URLs remain role-accessible redirects while room editing stays restricted", () => {
-  assert.equal(
-    canAccessRoute({ assessmentRole: "CANDIDATE", role: "USER" }, "/assessments/edit"),
-    false,
-  );
+test("legacy results, participant and room-editing URLs stay reachable redirects", () => {
+  // These legacy paths are now redirects; the room-authoring ones are gated
+  // at the route element with an explicit allowedRoles list, while the nav
+  // guard only blocks /admin and organisation-only areas.
   for (const path of ["/assessments/edit", "/participants", "/results"]) {
-    if (path === "/assessments/edit") continue;
     assert.equal(canAccessRoute({ assessmentRole: "CANDIDATE", role: "USER" }, path), true);
     assert.equal(
       canAccessRoute({ assessmentRole: "ORGANIZATION_USER", role: "USER" }, path),

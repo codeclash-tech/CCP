@@ -21,6 +21,16 @@ const testCaseSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    isHidden: {
+      type: Boolean,
+      default: false,
+    },
+    // Authoring-time parameter values (signature-based questions). Optional;
+    // the canonical judge input is already stored on `input`.
+    parameterValues: {
+      type: mongoose.Schema.Types.Mixed,
+      default: undefined,
+    },
   },
   { _id: false }
 );
@@ -135,11 +145,12 @@ function challengeCases(challenge) {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).map(({ input, expectedOutput, description, parameterValues }) => ({
+  }).map(({ input, expectedOutput, description, parameterValues, isHidden }) => ({
     input,
     expectedOutput,
     ...(description ? { description } : {}),
     ...(parameterValues ? { parameterValues } : {}),
+    ...(isHidden ? { isHidden: true } : {}),
   }));
 }
 
@@ -167,6 +178,8 @@ challengeSchema.methods.toAdminJSON = function () {
 };
 
 challengeSchema.methods.toUserJSON = function () {
+  // Participants never receive hidden test cases (input / expected output).
+  const allCases = challengeCases(this);
   return {
     id: this._id,
     title: this.title,
@@ -178,7 +191,10 @@ challengeSchema.methods.toUserJSON = function () {
     signature: this.signature,
     functionSignatures: toPlainObjectMap(this.functionSignatures),
     starterCodes: toPlainObjectMap(this.starterCodes),
-    testCases: challengeCases(this),
+    testCases: allCases
+      .filter((testCase) => !testCase.isHidden)
+      .map(({ isHidden, ...visibleCase }) => visibleCase),
+    hiddenTestCaseCount: allCases.filter((testCase) => testCase.isHidden).length,
     activeDate: this.activeDate,
     totalSubmissions: this.totalSubmissions,
     totalAccepted: this.totalAccepted,

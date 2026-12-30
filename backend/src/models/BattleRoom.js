@@ -67,6 +67,7 @@ const questionSchema = new mongoose.Schema(
         // Per-parameter values typed by the author in the parameter-based
         // workflow. Kept internally; never exposed to participants.
         parameterValues: { type: Object, default: null },
+        isHidden: { type: Boolean, default: false },
         _id: false,
       },
     ],
@@ -75,6 +76,7 @@ const questionSchema = new mongoose.Schema(
         input: { type: String, required: true },
         expectedOutput: { type: String, required: true },
         parameterValues: { type: Object, default: null },
+        isHidden: { type: Boolean, default: true },
         _id: false,
       },
     ],
@@ -84,6 +86,10 @@ const questionSchema = new mongoose.Schema(
         expectedOutput: { type: String, required: true },
         description: { type: String, default: "" },
         parameterValues: { type: Object, default: null },
+        // When true the participant never sees this test case's input /
+        // expected output in Run previews or question data; it is still used
+        // for official grading.
+        isHidden: { type: Boolean, default: false },
         _id: false,
       },
     ],
@@ -332,6 +338,7 @@ function roomQuestionCases(q) {
     expectedOutput: testCase.expectedOutput,
     description: testCase.description || "",
     parameterValues: testCase.parameterValues || null,
+    isHidden: Boolean(testCase.isHidden),
   }));
 }
 
@@ -350,7 +357,14 @@ function publicQuestionJSON(q) {
     signature: q.signature,
     starterCode: q.starterCode,
     starterCodeByLanguage: q.starterCodeByLanguage || {},
-    testCases: roomQuestionCases(q),
+    // Participants never receive hidden test cases (input / expected output).
+    // Hidden cases still exist server-side and are used for grading.
+    testCases: roomQuestionCases(q)
+      .filter((testCase) => !testCase.isHidden)
+      .map(({ isHidden, ...visibleCase }) => visibleCase),
+    hiddenTestCaseCount: roomQuestionCases(q).filter(
+      (testCase) => testCase.isHidden,
+    ).length,
     problemType: q.problemType || "array",
     points: q.points,
   };

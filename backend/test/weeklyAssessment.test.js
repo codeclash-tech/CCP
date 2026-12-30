@@ -224,7 +224,7 @@ test("daily global challenge queue consumes questions once in FIFO order and nev
   });
 });
 
-test("participant question resolution returns one test case list from legacy snapshots", () => {
+test("participant question resolution exposes visible test cases and hides hidden ones", () => {
   const question = resolveDailyQuestion({
     challengeId: "507f1f77bcf86cd799439011",
     questionSnapshot: {
@@ -248,8 +248,9 @@ test("participant question resolution returns one test case list from legacy sna
   assert.equal(question.starterCodes.java, "class Solution {}");
   assert.deepEqual(
     question.testCases.map((testCase) => testCase.input),
-    ["2 7 9", "hidden"],
+    ["2 7 9"],
   );
+  assert.equal(question.hiddenTestCaseCount, 1);
   assert.equal("visibleTestCases" in question, false);
   assert.equal("hiddenTestCases" in question, false);
 });

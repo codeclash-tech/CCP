@@ -370,7 +370,13 @@ export default function BattleRoomChallenge() {
     if ((!verificationPending && !roomFinalizationPending) || !room || submitted) {
       return undefined;
     }
-    const intervalId = window.setInterval(fetchRoom, 2000);
+    // Poll a little slower and only while the tab is visible, with a small
+    // random offset per client so 100+ participants don't hit the server in
+    // lockstep (thundering herd).
+    const jitter = Math.floor(Math.random() * 800);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") fetchRoom();
+    }, 3000 + jitter);
     return () => window.clearInterval(intervalId);
   }, [questionResults, room, submitted, userSubmissionState?.status, fetchRoom]);
 
@@ -1638,6 +1644,9 @@ export default function BattleRoomChallenge() {
                       }}
                     >
                       Examples ({Math.min(question.examples.length, MAX_DISPLAYED_TEST_CASES)})
+                      {question.hiddenTestCaseCount > 0
+                        ? ` · ${question.hiddenTestCaseCount} hidden`
+                        : ""}
                     </div>
                     {question.examples
                       .slice(0, MAX_DISPLAYED_TEST_CASES)

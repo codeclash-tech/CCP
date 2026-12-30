@@ -2,6 +2,7 @@
 import { FlaskConical, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { AUTHORING_LANGUAGES } from "../../../utils/constants";
 import { generateExpectedOutputs } from "../../../services/battleRoomService";
+import CopyButton from "../../common/CopyButton";
 
 const inputStyle = {
   width: "100%",
@@ -126,6 +127,12 @@ export default function ReferenceSolutionEditor({
               ? "Running checks..."
               : "Generate expected outputs"}
           </button>
+          <CopyButton
+            text={code}
+            label="Copy solution"
+            title="Copy the reference solution"
+            style={{ padding: "8px 14px", fontSize: 12 }}
+          />
         </div>
 
         {error && (

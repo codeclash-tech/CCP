@@ -12,7 +12,6 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import desktopPackage from "../../../desktop/package.json";
-import brandIcon from "../../../desktop/assets/codeclash.ico";
 import { DOWNLOAD_URL, isMobileDevice } from "../utils/desktopDownload";
 import "./PublicLanding.css";
 
@@ -77,7 +76,6 @@ export default function PublicLanding() {
           aria-label="CogniClash home"
           onClick={closeMenu}
         >
-          <img src={brandIcon} alt="" />
           <span>CogniClash</span>
         </a>
         <div className="public-landing-nav-links">
@@ -192,7 +190,6 @@ export default function PublicLanding() {
         >
           <div className="public-landing-preview-topbar">
             <div className="public-landing-preview-brand">
-              <img src={brandIcon} alt="" />
               <span>CogniClash</span>
             </div>
             <span className="public-landing-preview-status">
@@ -407,7 +404,6 @@ export default function PublicLanding() {
       <footer className="public-landing-footer">
         <div className="public-landing-footer-top">
           <a className="public-landing-footer-brand" href="#home">
-            <img src={brandIcon} alt="" />
             <span>
               CogniClash <small>by AMUX</small>
             </span>

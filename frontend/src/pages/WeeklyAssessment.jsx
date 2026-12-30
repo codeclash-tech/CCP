@@ -407,7 +407,7 @@ export default function WeeklyAssessment() {
             <h2>Daily challenge completed</h2>
             <p>Your congratulations certificate will be sent to your email. Visit the leaderboard to see the standings.</p>
             <div className="weekly-completion-actions">
-              <Link className="weekly-completion-primary" to="/my-challenges">See leaderboard</Link>
+              <Link className="weekly-completion-primary" to="/challenges">See leaderboard</Link>
             </div>
           </section>
         )}
@@ -511,7 +511,7 @@ export default function WeeklyAssessment() {
             </button>
           )}
           <div className="weekly-completion-actions">
-            <Link className="weekly-completion-primary" to="/my-challenges">See leaderboard</Link>
+            <Link className="weekly-completion-primary" to="/challenges">See leaderboard</Link>
           </div>
         </section>
       </main>

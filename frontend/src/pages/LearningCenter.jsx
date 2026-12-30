@@ -44,10 +44,6 @@ const EMPTY_MODULE = {
   requiredForCompletion: true,
   scheduleStartAt: "",
   scheduleEndAt: "",
-  evaluationMode: "SELF_EVALUATION",
-  requiredForCompletion: true,
-  scheduleStartAt: "",
-  scheduleEndAt: "",
   objectives: [],
   prerequisites: [],
   topics: [],
@@ -1917,6 +1913,7 @@ function AdminLearning() {
                     )}
                   </section>
                 )}
+                {/* eslint-disable-next-line no-constant-binary-expression */}
                 {!newModule &&
                   false &&
                   adminPage === "topics-inline" && ( // legacy editor retired — prompt-first topics-editor is the only topic form
@@ -5073,6 +5070,7 @@ function AdminLearning() {
 function StudentLearning() {
   const { user } = useAuth();
   const [programs, setPrograms] = useState([]);
+  const [programsLoading, setProgramsLoading] = useState(true);
   const [selectedProgramId, setSelectedProgramId] = useState("");
   const [savedProgramIds, setSavedProgramIds] = useState([]);
   const [moduleData, setModuleData] = useState(null);
@@ -5081,6 +5079,10 @@ function StudentLearning() {
   const [taskResponses, setTaskResponses] = useState({});
   const [taskResults, setTaskResults] = useState({});
   const [taskBusyId, setTaskBusyId] = useState("");
+  const [moduleLoadingId, setModuleLoadingId] = useState("");
+  const [topicLoadingId, setTopicLoadingId] = useState("");
+  const [purchaseLoadingId, setPurchaseLoadingId] = useState("");
+  const [certificateLoadingId, setCertificateLoadingId] = useState("");
   const [topicComplete, setTopicComplete] = useState(false);
   const [topicId, setTopicId] = useState("");
   const [session, setSession] = useState(null);
@@ -5171,11 +5173,14 @@ function StudentLearning() {
   }, [messages, busy, voiceInputState]);
 
   const loadStudentData = async () => {
+    setProgramsLoading(true);
     try {
       const { data } = await api.get("/learning/programs");
       setPrograms(data.programs || []);
     } catch (loadError) {
       setError(loadError.message || "Could not load learning programs.");
+    } finally {
+      setProgramsLoading(false);
     }
   };
 
@@ -5317,8 +5322,10 @@ function StudentLearning() {
   };
 
   const openModule = async (programId, moduleId) => {
+    if (moduleLoadingId) return;
     setError("");
     setNotice("");
+    setModuleLoadingId(String(moduleId));
     try {
       const { data } = await api.get(
         `/learning/programs/${programId}/modules/${moduleId}`,
@@ -5352,6 +5359,7 @@ function StudentLearning() {
           (topic) => eligible(topic) && !completed.has(String(topic._id)),
         );
       if (nextTopic) {
+        setTopicLoadingId(String(nextTopic._id));
         await beginSession(data.module, nextTopic);
       } else {
         setTopicId("");
@@ -5363,6 +5371,9 @@ function StudentLearning() {
       }
     } catch (openError) {
       setError(openError.message || "Could not open this learning module.");
+    } finally {
+      setModuleLoadingId("");
+      setTopicLoadingId("");
     }
   };
 
@@ -5376,10 +5387,14 @@ function StudentLearning() {
     )
       return;
     setError("");
+    setTopicsExpanded(false);
+    setTopicLoadingId(String(topic._id));
     try {
       await beginSession(moduleData.module, topic);
     } catch (sessionError) {
       setError(sessionError.message || "Could not resume this topic.");
+    } finally {
+      setTopicLoadingId("");
     }
   };
 
@@ -5649,6 +5664,7 @@ function StudentLearning() {
   const requestPurchase = async ({ moduleId: requestedModuleId }) => {
     setError("");
     setNotice("");
+    setPurchaseLoadingId(String(requestedModuleId));
     try {
       const { data } = await api.post("/learning/purchases", {
         moduleId: requestedModuleId,
@@ -5672,6 +5688,7 @@ function StudentLearning() {
         name: "CogniClash",
         description: data.checkout.moduleTitle,
         handler: async (paymentResponse) => {
+          setPurchaseLoadingId(String(requestedModuleId));
           try {
             await api.post(`/learning/purchases/${data.purchase._id}/verify`, {
               orderId: paymentResponse.razorpay_order_id,
@@ -5685,6 +5702,8 @@ function StudentLearning() {
               verifyError.message ||
                 "Payment confirmation is pending. Please refresh later.",
             );
+          } finally {
+            setPurchaseLoadingId("");
           }
         },
         modal: {
@@ -5702,6 +5721,8 @@ function StudentLearning() {
       setError(
         purchaseError.message || "Could not create the purchase request.",
       );
+    } finally {
+      setPurchaseLoadingId("");
     }
   };
 
@@ -5718,6 +5739,7 @@ function StudentLearning() {
 
   const downloadCertificate = async (certificate) => {
     setError("");
+    setCertificateLoadingId(String(certificate._id));
     try {
       const { data } = await api.get(
         `/learning/certificates/${certificate._id}/pdf`,
@@ -5733,6 +5755,8 @@ function StudentLearning() {
       window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (downloadError) {
       setError(downloadError.message || "Could not download this certificate.");
+    } finally {
+      setCertificateLoadingId("");
     }
   };
 
@@ -5778,7 +5802,17 @@ function StudentLearning() {
         )}
         <div className="learning-workspace-grid">
           <section className="learning-panel learning-tutor-panel">
-            {topicComplete ? (
+            {topicLoadingId ? (
+              <div
+                className="learning-conversation-skeleton"
+                role="status"
+                aria-label="Opening topic"
+              >
+                <span className="learning-skeleton-line" />
+                <span className="learning-skeleton-line" />
+                <span className="learning-skeleton-line learning-skeleton-line-short" />
+              </div>
+            ) : topicComplete ? (
               <div className="learning-topic-complete" role="status">
                 <Check size={24} />
                 <h2>Topic objectives mastered</h2>
@@ -5845,10 +5879,15 @@ function StudentLearning() {
                       </div>
                     ))}
                     {busy && (
-                      <p className="learning-muted" role="status">
-                        {voiceProfile === "boy" ? "Rishi" : "Daisy"} is
-                        thinking…
-                      </p>
+                      <div
+                        className="learning-assistant-skeleton"
+                        role="status"
+                        aria-label="Tutor is responding"
+                      >
+                        <span className="learning-skeleton-line" />
+                        <span className="learning-skeleton-line" />
+                        <span className="learning-skeleton-line learning-skeleton-line-short" />
+                      </div>
                     )}
                   </div>
                 )}
@@ -5949,17 +5988,19 @@ function StudentLearning() {
           </section>
           <aside
             className={`learning-topic-sheet${topicsExpanded ? " is-open" : ""}`}
-            onMouseEnter={() => setTopicsExpanded(true)}
-            onMouseLeave={() => setTopicsExpanded(false)}
           >
             <button
               type="button"
               className="learning-topic-panel-trigger"
               aria-expanded={topicsExpanded}
               onClick={() => setTopicsExpanded((value) => !value)}
-              aria-label="Show topics"
+              aria-label={topicsExpanded ? "Hide topics" : "Show topics"}
             >
-              <ChevronLeft size={15} />
+              {topicsExpanded ? (
+                <ChevronRight size={15} />
+              ) : (
+                <ChevronLeft size={15} />
+              )}
             </button>
             <div
               className={`learning-topic-sheet-inner${topicsExpanded ? " is-open" : ""}`}
@@ -5988,16 +6029,24 @@ function StudentLearning() {
                     (id) => String(id) === String(requiredId),
                   ),
                 );
+                const isLoading = topicLoadingId === String(topic._id);
                 return (
                   <button
                     className={`learning-topic-button${String(topic._id) === topicId ? " is-active" : ""}`}
                     key={topic._id}
                     onClick={() => selectTopic(topic)}
-                    disabled={isComplete || isPrerequisiteLocked}
+                    aria-busy={isLoading}
+                    disabled={
+                      isComplete ||
+                      isPrerequisiteLocked ||
+                      Boolean(topicLoadingId)
+                    }
                     type="button"
                   >
                     <span>
-                      {isComplete ? (
+                      {isLoading ? (
+                        <span className="learning-inline-skeleton" />
+                      ) : isComplete ? (
                         <Check size={15} />
                       ) : (
                         <span className="learning-topic-number">
@@ -6049,80 +6098,123 @@ function StudentLearning() {
           </p>
         )}
         <div className="learning-module-cards">
-          {selectedProgram.modules.map((module, index) => (
-            <article
-              className="learning-panel learning-module-card"
-              key={module._id}
-            >
-              <div>
-                <small className="learning-module-number">
-                  {module.progress.completed && <Check size={12} />}
-                  Module {index + 1}
-                </small>
-                <h2>{module.title}</h2>
-                <p>{module.shortDescription || module.description}</p>
-              </div>
-              <div className="learning-module-card-meta">
-                <strong>{displayPrice(module.price, module.currency)}</strong>
-                <span
-                  className={
-                    module.progress.completed ? "learning-module-completed" : ""
-                  }
-                >
-                  {module.progress.completed && <Check size={14} />}
-                  {module.progress.completed
-                    ? "Completed"
-                    : `${module.progress.completedTopics || 0} topics completed`}
-                </span>
-                {module.requiredForCompletion === false && (
-                  <span className="learning-module-optional">Optional</span>
-                )}
-              </div>
-              <div className="learning-module-card-actions">
-                {module.hasAccess ? (
-                  <button
-                    className="learning-button"
-                    onClick={() => openModule(selectedProgram._id, module._id)}
-                    type="button"
-                  >
-                    Start now
-                    <ChevronRight size={15} />
-                  </button>
-                ) : (
-                  <button
-                    className="learning-button"
-                    disabled={
-                      module.purchaseStatus === "PENDING" ||
-                      module.purchaseStatus === "ACTIVE"
+          {selectedProgram.modules.map((module, index) => {
+            const isModuleLoading = moduleLoadingId === String(module._id);
+            const isPurchaseLoading = purchaseLoadingId === String(module._id);
+            const isCertificateLoading =
+              certificateLoadingId === String(module.certificate?._id);
+
+            return (
+              <article
+                className="learning-panel learning-module-card"
+                key={module._id}
+              >
+                <div>
+                  <small className="learning-module-number">
+                    {module.progress.completed && <Check size={12} />}
+                    Module {index + 1}
+                  </small>
+                  <h2>{module.title}</h2>
+                  <p>{module.shortDescription || module.description}</p>
+                </div>
+                <div className="learning-module-card-meta">
+                  <strong>{displayPrice(module.price, module.currency)}</strong>
+                  <span
+                    className={
+                      module.progress.completed
+                        ? "learning-module-completed"
+                        : ""
                     }
-                    onClick={() => requestPurchase({ moduleId: module._id })}
-                    type="button"
                   >
-                    {module.purchaseStatus === "PENDING"
-                      ? "Payment pending"
-                      : module.purchaseStatus === "ACTIVE"
-                        ? "Prerequisite required"
-                        : module.purchaseStatus === "EXPIRED"
-                          ? `Repurchase · ${displayPrice(module.price, module.currency)}`
-                          : Number(module.price) === 0
-                            ? "Start free module"
-                            : `Pay ${displayPrice(module.price, module.currency)}`}
-                  </button>
-                )}
-                {module.progress.completed && module.certificate && (
-                  <button
-                    aria-label={`Download certificate for ${module.title}`}
-                    className="learning-certificate-download"
-                    onClick={() => downloadCertificate(module.certificate)}
-                    title="Download certificate"
-                    type="button"
-                  >
-                    <Download size={17} />
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
+                    {module.progress.completed && <Check size={14} />}
+                    {module.progress.completed
+                      ? "Completed"
+                      : `${module.progress.completedTopics || 0} topics completed`}
+                  </span>
+                  {module.requiredForCompletion === false && (
+                    <span className="learning-module-optional">Optional</span>
+                  )}
+                </div>
+                <div className="learning-module-card-actions">
+                  {module.hasAccess ? (
+                    <button
+                      className="learning-button"
+                      disabled={isModuleLoading}
+                      aria-label={isModuleLoading ? "Opening module" : undefined}
+                      onClick={() =>
+                        openModule(selectedProgram._id, module._id)
+                      }
+                      type="button"
+                    >
+                      {isModuleLoading ? (
+                        <span
+                          className="learning-inline-skeleton"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <>
+                          Start now
+                          <ChevronRight size={15} />
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      className="learning-button"
+                      disabled={
+                        isPurchaseLoading ||
+                        module.purchaseStatus === "PENDING" ||
+                        module.purchaseStatus === "ACTIVE"
+                      }
+                      aria-label={
+                        isPurchaseLoading ? "Preparing checkout" : undefined
+                      }
+                      onClick={() =>
+                        requestPurchase({ moduleId: module._id })
+                      }
+                      type="button"
+                    >
+                      {isPurchaseLoading ? (
+                        <span
+                          className="learning-inline-skeleton"
+                          aria-hidden="true"
+                        />
+                      ) : module.purchaseStatus === "PENDING" ? (
+                        "Payment pending"
+                      ) : module.purchaseStatus === "ACTIVE" ? (
+                        "Prerequisite required"
+                      ) : module.purchaseStatus === "EXPIRED" ? (
+                        `Repurchase · ${displayPrice(module.price, module.currency)}`
+                      ) : Number(module.price) === 0 ? (
+                        "Start free module"
+                      ) : (
+                        `Pay ${displayPrice(module.price, module.currency)}`
+                      )}
+                    </button>
+                  )}
+                  {module.progress.completed && module.certificate && (
+                    <button
+                      aria-label={`Download certificate for ${module.title}`}
+                      className="learning-certificate-download"
+                      disabled={isCertificateLoading}
+                      onClick={() => downloadCertificate(module.certificate)}
+                      title="Download certificate"
+                      type="button"
+                    >
+                      {isCertificateLoading ? (
+                        <span
+                          className="learning-inline-skeleton"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Download size={17} />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
           {!selectedProgram.modules.length && (
             <p className="learning-empty-state">
               This course has no available modules yet.
@@ -6154,7 +6246,21 @@ function StudentLearning() {
           {notice}
         </p>
       )}
-      {programs.length === 0 ? (
+      {programsLoading && programs.length === 0 ? (
+        <div
+          className="learning-program-grid learning-program-grid-skeleton"
+          role="status"
+          aria-label="Loading courses"
+        >
+          {Array.from({ length: 3 }, (_, index) => (
+            <div className="learning-panel learning-program-skeleton" key={index}>
+              <span className="learning-skeleton-line learning-skeleton-line-title" />
+              <span className="learning-skeleton-line" />
+              <span className="learning-skeleton-line learning-skeleton-line-short" />
+            </div>
+          ))}
+        </div>
+      ) : programs.length === 0 ? (
         <section className="learning-panel">
           <p className="learning-muted">No courses are available yet.</p>
         </section>

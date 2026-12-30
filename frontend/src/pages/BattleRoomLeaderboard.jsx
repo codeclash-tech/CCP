@@ -201,7 +201,7 @@ export default function BattleRoomLeaderboard() {
     loadLeaderboard();
     interval = setInterval(() => {
       if (document.visibilityState === "visible") loadLeaderboard();
-    }, 5000);
+    }, 10000);
     const refreshOnReturn = () => {
       if (document.visibilityState === "visible") loadLeaderboard();
     };
@@ -384,6 +384,17 @@ export default function BattleRoomLeaderboard() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {isCreator ? (
             <button
+              onClick={() => navigate(`/battle-room/${roomCode}/participants`)}
+              className="btn-secondary"
+              style={{ padding: "8px 16px", fontSize: 12 }}
+              title="Monitor who solved and their scores"
+            >
+              <Users size={13} />
+              Participants &amp; scores
+            </button>
+          ) : null}
+          {isCreator ? (
+            <button
               onClick={handleDownloadResults}
               disabled={downloading}
               className="btn-secondary"
@@ -542,8 +553,8 @@ export default function BattleRoomLeaderboard() {
             style={{
               display: "grid",
               gridTemplateColumns:
-                "50px minmax(140px, 1fr) minmax(140px, 1fr) 90px 110px 90px 90px",
-              minWidth: 800,
+                "50px minmax(160px, 1.1fr) minmax(140px, 1fr) minmax(120px, 0.9fr) 90px 110px 90px 90px",
+              minWidth: 920,
               gap: 12,
               padding: "8px 16px",
               borderBottom: "1px solid var(--border-color)",
@@ -557,6 +568,7 @@ export default function BattleRoomLeaderboard() {
           >
             <div style={{ textAlign: "center" }}>Rank</div>
             <div>Name</div>
+            <div>Team</div>
             <div>Organization</div>
             <div style={{ textAlign: "right" }}>Score</div>
             <div style={{ textAlign: "center" }}>Tests passed</div>
@@ -583,8 +595,8 @@ export default function BattleRoomLeaderboard() {
                 style={{
                   display: "grid",
                   gridTemplateColumns:
-                    "50px minmax(140px, 1fr) minmax(140px, 1fr) 90px 110px 90px 90px",
-                  minWidth: 800,
+                    "50px minmax(160px, 1.1fr) minmax(140px, 1fr) minmax(120px, 0.9fr) 90px 110px 90px 90px",
+                  minWidth: 920,
                   gap: 12,
                   padding: "10px 16px",
                   borderBottom: "1px solid var(--border-color)",
@@ -634,6 +646,38 @@ export default function BattleRoomLeaderboard() {
                     >
                       (you)
                     </span>
+                  )}
+                </div>
+                <div
+                  style={{
+                    color: "var(--text-muted)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {row.teamName ? (
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        padding: "2px 9px",
+                        borderRadius: 999,
+                        background: "rgba(168, 85, 247, 0.13)",
+                        border: "1px solid rgba(168, 85, 247, 0.3)",
+                        color: "#e4d0ff",
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        maxWidth: "100%",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                      title={row.teamName}
+                    >
+                      {row.teamName}
+                    </span>
+                  ) : (
+                    <span style={{ color: "var(--text-faint)" }}>—</span>
                   )}
                 </div>
                 <div

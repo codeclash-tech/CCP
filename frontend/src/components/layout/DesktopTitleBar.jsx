@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Maximize2, Minimize2, Minus, X } from "lucide-react";
-import codeclashLogo from "../../../../desktop/assets/codeclash.ico";
 
 export default function DesktopTitleBar() {
   const [maximized, setMaximized] = useState(false);
@@ -43,10 +42,7 @@ export default function DesktopTitleBar() {
       onDoubleClick={toggleMaximize}
       aria-label="CogniClash window controls"
     >
-      <div className="desktop-titlebar-brand">
-        <img className="desktop-titlebar-mark" src={codeclashLogo} alt="" />
-        <strong>CogniClash</strong>
-      </div>
+      <div className="desktop-titlebar-brand" aria-hidden="true" />
       <div className="desktop-titlebar-actions">
         <button
           type="button"

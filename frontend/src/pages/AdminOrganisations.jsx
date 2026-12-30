@@ -11,6 +11,7 @@ import {
 import api from "../services/api";
 import PageSkeleton from "../components/layout/PageSkeleton";
 import "./AdminOrganisations.css";
+import "./MyChallenges.css";
 
 export default function AdminOrganisations() {
   const [organizations, setOrganizations] = useState([]);

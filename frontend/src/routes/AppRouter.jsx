@@ -49,7 +49,6 @@ const PublicLanding = lazy(() => import("../pages/PublicLanding"));
 const InstallDesktop = lazy(() => import("../pages/InstallDesktop"));
 const Challenges = lazy(() => import("../pages/Challenges"));
 const StrictAssessment = lazy(() => import("../pages/StrictAssessment"));
-const MyChallenges = lazy(() => import("../pages/MyChallenges"));
 const Organisation = lazy(() => import("../pages/Organisation"));
 const AdminOrganisations = lazy(() => import("../pages/AdminOrganisations"));
 
@@ -418,11 +417,7 @@ export default function AppRouter() {
           />
           <Route
             path="/my-challenges"
-            element={
-              <ProtectedLayout>
-                <MyChallenges />
-              </ProtectedLayout>
-            }
+            element={<Navigate to="/challenges" replace />}
           />
           <Route
             path="/organisation"
@@ -452,7 +447,7 @@ export default function AppRouter() {
             path="/rankings"
             element={
               <ProtectedLayout>
-                <Navigate to="/my-challenges" replace />
+                <Navigate to="/challenges" replace />
               </ProtectedLayout>
             }
           />
@@ -471,7 +466,7 @@ export default function AppRouter() {
           />
           <Route
             path="/certificates"
-            element={<Navigate to="/my-challenges" replace />}
+            element={<Navigate to="/challenges" replace />}
           />
           <Route path="/settings" element={<Navigate to="/" replace />} />
           <Route
@@ -510,7 +505,7 @@ export default function AppRouter() {
           />
           <Route
             path="/results"
-            element={<Navigate to="/my-challenges" replace />}
+            element={<Navigate to="/challenges" replace />}
           />
           <Route
             path="/admin"

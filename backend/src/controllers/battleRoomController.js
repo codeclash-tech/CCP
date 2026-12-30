@@ -59,6 +59,27 @@ import {
 } from "../services/battleRoomVerificationService.js";
 
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
+// Tiny in-memory response cache for polling-heavy read endpoints (leaderboard).
+// 100+ participants polling every few seconds would otherwise hammer Mongo.
+// Entries expire after a couple of seconds; correctness is unaffected since the
+// data is only slightly stale for a moment.
+const pollCache = new Map();
+const POLL_CACHE_TTL_MS = 2500;
+function readPollCache(key) {
+  const entry = pollCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt < Date.now()) {
+    pollCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+function writePollCache(key, value) {
+  // Bound memory: drop everything if an institutional burst grows the map.
+  if (pollCache.size > 500) pollCache.clear();
+  pollCache.set(key, { value, expiresAt: Date.now() + POLL_CACHE_TTL_MS });
+}
 const DESKTOP_CLIENT_VERSION = process.env.COGNICLASH_DESKTOP_VERSION || "1.0.0";
 const DESKTOP_ENGINE_VERSION = process.env.COGNICLASH_ENGINE_VERSION || "1.0.0";
 
@@ -807,6 +828,7 @@ export async function createRoom(req, res) {
         expectedOutput: tc.expectedOutput,
         description: tc.description || "",
         parameterValues: tc.parameterValues || null,
+        isHidden: Boolean(tc.isHidden),
       }));
       processedQuestions.push({
         title: q.title.trim(),
@@ -1220,6 +1242,7 @@ export async function updateRoom(req, res) {
         expectedOutput: testCase.expectedOutput,
         description: testCase.description || "",
         parameterValues: testCase.parameterValues || null,
+        isHidden: Boolean(testCase.isHidden),
       }));
       processedQuestions.push({
         title: question.title.trim(),
@@ -1308,12 +1331,14 @@ export async function getRoomParticipants(req, res) {
       isDeleted: false,
     }).select("+allowedEmails");
     if (!room) return res.status(404).json({ error: "Battle room not found." });
-    if (String(room.createdBy) !== String(req.userId)) {
-      return res.status(403).json({ error: "Only the room creator can view candidate access and participants." });
+    const isRoomCreator = String(room.createdBy) === String(req.userId);
+    const isSuperAdmin = req.user?.role === "ADMIN";
+    if (!isRoomCreator && !isSuperAdmin) {
+      return res.status(403).json({ error: "Only the room creator or a super admin can view candidate access and participants." });
     }
     const participants = await BattleRoomSubmission.find({ roomId: room._id })
       .sort({ createdAt: 1 })
-      .select("userId participantEmail participantName participantOrganization status totalScore submittedAt startTime createdAt")
+      .select("userId participantEmail participantName participantOrganization teamName status totalScore totalPassed totalFailed totalQuestions submittedAt startTime createdAt disqualifyReason")
       .lean();
     const [securitySubmissions, integritySessions] = await Promise.all([
       BattleRoomSubmission.find({ roomId: room._id })
@@ -1638,14 +1663,29 @@ export async function getRoomByCode(req, res) {
 
 export async function joinRoom(req, res) {
   try {
-    const { roomCode } = req.body;
+    const { roomCode, teamName: rawTeamName } = req.body;
     const userId = req.userId;
     const name = req.user?.name;
     const organization = getOrganizationProfileName(req.user) || "Unspecified";
     const email = req.user?.email;
 
-    if (!roomCode) {
-      return res.status(400).json({ error: "Room key is required." });
+    if (typeof roomCode !== "string" || !/^[A-Z0-9]{6}$/i.test(roomCode.trim())) {
+      return res
+        .status(400)
+        .json({ error: "Room key must be a 6-character code." });
+    }
+    const normalizedRoomCode = roomCode.trim().toUpperCase();
+
+    // Team name is optional. Validate length/characters when supplied.
+    let teamName = "";
+    if (rawTeamName !== undefined && rawTeamName !== null) {
+      if (typeof rawTeamName !== "string") {
+        return res.status(400).json({ error: "Team name must be text." });
+      }
+      teamName = rawTeamName.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+      if (teamName.length > 60) {
+        return res.status(400).json({ error: "Team name must be 60 characters or fewer." });
+      }
     }
     if (
       !userId ||
@@ -1661,7 +1701,7 @@ export async function joinRoom(req, res) {
     }
 
     const room = await BattleRoom.findOne({
-      roomCode: roomCode.toUpperCase(),
+      roomCode: normalizedRoomCode,
       isActive: true,
       isDeleted: false,
     }).select("+allowedEmails");
@@ -1746,6 +1786,7 @@ export async function joinRoom(req, res) {
         participantEmail: normalizedEmail,
         participantName: String(name).trim(),
         participantOrganization: organization,
+        teamName,
         questionResults: room.questions.map((q) => ({
           questionId: q._id,
           questionTitle: q.title,
@@ -1772,6 +1813,12 @@ export async function joinRoom(req, res) {
         );
         throw error;
       }
+    } else if (existingSubmission && teamName && existingSubmission.status === "PENDING") {
+      // Allow a participant who hasn't started yet to set/refresh their team name.
+      await BattleRoomSubmission.updateOne(
+        { _id: existingSubmission._id, status: "PENDING" },
+        { $set: { teamName } },
+      );
     }
     warmUpJudgeEngine();
 
@@ -2057,8 +2104,12 @@ export async function runQuestionSolution(req, res) {
         .json({ error: "Question not found in this room." });
     }
 
-    const testCases = getRoomQuestionTestCases(question)
-      .filter((tc) => tc.input !== undefined && tc.input !== null)
+    const allTestCases = getRoomQuestionTestCases(question)
+      .filter((tc) => tc.input !== undefined && tc.input !== null);
+    // Run preview only shows visible test cases. Hidden cases are still used
+    // for official grading on submit.
+    const testCases = allTestCases
+      .filter((tc) => !tc.isHidden)
       .map((tc) => ({
         ...(tc._id ? { _id: tc._id } : {}),
         input: tc.input,
@@ -2830,6 +2881,21 @@ export async function getRoomLeaderboard(req, res) {
         error: "Join this battle to view its leaderboard.",
       });
     }
+    const cacheKey = `leaderboard:${room.roomCode}:${isCreator ? "creator" : "participant"}`;
+    const cached = readPollCache(cacheKey);
+    if (cached) {
+      const leaderboard = cached.leaderboard.map((row) => ({
+        ...row,
+        isCurrentUser: String(row.userId) === String(userId),
+      }));
+      return res.status(200).json({
+        room: cached.room,
+        leaderboard,
+        isCreator,
+        isActive: cached.isActive,
+        hasEnded: cached.hasEnded,
+      });
+    }
     const submissions = await BattleRoomSubmission.find({
       roomId: room._id,
       status: { $in: RANKED_SUBMISSION_STATUSES },
@@ -2847,12 +2913,11 @@ export async function getRoomLeaderboard(req, res) {
     const leaderboard = rankedSubmissions.map((sub, index) => {
       const totalTime = getRoomSubmissionTime(sub);
       const submissionUserId = sub.userId?._id || sub.userId;
-      const isCurrentUser =
-        submissionUserId?.toString() === userId.toString();
       return {
         rank: getRoomRank(rankedSubmissions, index),
         userId: submissionUserId,
         name: sub.participantName || sub.userId?.name || "Unknown",
+        teamName: (sub.teamName || "").trim(),
         organization: getLeaderboardOrganization(sub),
         totalScore: sub.totalScore,
         totalPassed: sub.totalPassed,
@@ -2862,7 +2927,7 @@ export async function getRoomLeaderboard(req, res) {
         status: sub.status,
         submittedAt: sub.submittedAt,
         timeToSolve: totalTime,
-        isCurrentUser,
+        isCurrentUser: false,
         ...(isCreator
           ? {
               email: sub.userId?.email || "",
@@ -2874,13 +2939,24 @@ export async function getRoomLeaderboard(req, res) {
           : {}),
       };
     });
-
-    return res.status(200).json({
-      room: room.toLeaderboardJSON(),
+    const roomJson = room.toLeaderboardJSON();
+    const payload = {
+      room: roomJson,
       leaderboard,
-      isCreator,
       isActive: room.status === "ACTIVE",
       hasEnded: room.status === "CLOSED",
+    };
+    writePollCache(cacheKey, payload);
+
+    return res.status(200).json({
+      room: payload.room,
+      leaderboard: leaderboard.map((row) => ({
+        ...row,
+        isCurrentUser: String(row.userId) === String(userId),
+      })),
+      isCreator,
+      isActive: payload.isActive,
+      hasEnded: payload.hasEnded,
     });
   } catch (error) {
     console.error("Get battle room leaderboard error:", error.message);
@@ -3112,6 +3188,7 @@ export async function getLeaderboardByRoomCodePublic(req, res) {
     const leaderboard = rankedSubmissions.map((sub, index) => ({
       rank: getRoomRank(rankedSubmissions, index),
       name: sub.participantName || sub.userId?.name || "Unknown",
+      teamName: (sub.teamName || "").trim(),
       organization: getLeaderboardOrganization(sub),
       totalScore: sub.totalScore,
       totalPassed: sub.totalPassed,
@@ -3160,17 +3237,21 @@ export async function getMyRooms(req, res) {
       .limit(20)
       .lean();
 
-    const roomsWithStats = await Promise.all(
-      rooms.map(async (room) => {
-        const participantCount = await BattleRoomSubmission.countDocuments({
-          roomId: room._id,
-        });
-        return {
-          ...room,
-          participantCount: participantCount || room.participantCount,
-        };
-      }),
+    const roomIds = rooms.map((room) => room._id);
+    // Single grouped aggregation instead of one countDocuments() per room (N+1).
+    const counts = roomIds.length
+      ? await BattleRoomSubmission.aggregate([
+          { $match: { roomId: { $in: roomIds } } },
+          { $group: { _id: "$roomId", count: { $sum: 1 } } },
+        ])
+      : [];
+    const countByRoom = new Map(
+      counts.map((entry) => [String(entry._id), entry.count]),
     );
+    const roomsWithStats = rooms.map((room) => ({
+      ...room,
+      participantCount: countByRoom.get(String(room._id)) || room.participantCount,
+    }));
 
     return res.status(200).json({
       rooms: roomsWithStats.map((r) => ({
@@ -3231,6 +3312,7 @@ export async function getJoinedRooms(req, res) {
         endDate: s.roomId.endDate || s.roomId.endTime,
         startTime: s.roomId.startTime,
         endTime: s.roomId.endTime,
+        teamName: (s.teamName || "").trim(),
         totalScore: s.totalScore,
         totalPassed: s.totalPassed,
         totalQuestions: s.totalQuestions,

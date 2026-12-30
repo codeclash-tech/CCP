@@ -1,9 +1,36 @@
 import { timingSafeEqual } from "node:crypto";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import config from "../config/env.js";
 
 const skipPreflight = (req) => req.method === "OPTIONS";
+
+/**
+ * Derive a rate-limit bucket key that is per-user when a bearer token is
+ * present (so many participants sharing one institutional NAT IP are never
+ * throttled as a single client), falling back to the IP for anonymous
+ * requests.
+ *
+ * NOTE: The token is only decoded (not verified) here to pick a bucket; actual
+ * authentication still verifies the signature in the `authenticate` middleware.
+ */
+export function userOrIpKey(req) {
+  const authHeader = req.headers?.authorization || "";
+  if (authHeader.startsWith("Bearer ")) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(authHeader.slice(7).split(".")[1] || "", "base64url").toString(
+          "utf8",
+        ),
+      );
+      const userId = payload?.userId || payload?.id;
+      if (userId) return `user:${userId}`;
+    } catch {
+      // Fall through to IP-based bucketing for malformed tokens.
+    }
+  }
+  return `ip:${ipKeyGenerator(req.ip || "0.0.0.0")}`;
+}
 
 /**
  * Dedicated limiter for code execution endpoints (run/submit) to protect the
@@ -14,6 +41,7 @@ export const executionLimiter = rateLimit({
   max: 40,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: userOrIpKey,
   skip: skipPreflight,
   message: {
     error: "Too many code execution requests. Please wait a moment and retry.",
@@ -28,6 +56,7 @@ export const joinLimiter = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: userOrIpKey,
   skip: skipPreflight,
   message: {
     error: "Too many join attempts. Please wait a moment and retry.",
@@ -42,6 +71,7 @@ export const reportLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: userOrIpKey,
   skip: skipPreflight,
   message: {
     error: "Too many report requests. Please wait a moment and retry.",
@@ -53,6 +83,7 @@ export const learningTutorLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: userOrIpKey,
   skip: skipPreflight,
   message: {
     error: "Too many tutor messages. Please wait a moment and try again.",
@@ -92,6 +123,8 @@ export function requireJudgeCallbackSecret(req, res, next) {
   next();
 }
 
+const DESKTOP_SCHEME_ORIGIN_PATTERN = /^(?:codeclash|cogniclash):\/\/app$/i;
+
 export function createCorsMiddleware(allowedOrigins) {
   return (req, res, next) => {
     const origin = req.headers.origin;
@@ -106,10 +139,12 @@ export function createCorsMiddleware(allowedOrigins) {
 
     if (origin && originMatch) {
       res.setHeader("Access-Control-Allow-Origin", originMatch);
-    } else if (origin && !/^https?:/i.test(origin)) {
-      // Custom desktop scheme origins (COGNICLASH://, codeclash:// and any
-      // Electron fallback form) are always allowed so the packaged app is
-      // never treated as a network failure.
+    } else if (origin && DESKTOP_SCHEME_ORIGIN_PATTERN.test(origin)) {
+      // Known Electron desktop-scheme origins (codeclash://app and its
+      // cogniclash:// spelling, any casing) are allowed so the packaged app is
+      // never rejected. Opaque "null" origins, file://, data: and any other
+      // unexpected scheme stay blocked (no ACAO header) to prevent sandboxed
+      // iframes from making credentialed cross-origin requests.
       res.setHeader("Access-Control-Allow-Origin", origin);
     } else if (!origin) {
       res.setHeader(
@@ -243,17 +278,23 @@ export function securityMiddleware(app) {
     max: parseInt(config.RATE_LIMIT_MAX),
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: userOrIpKey,
     skip: skipPreflight,
     message: {
       error: "Too many requests, please try again later.",
     },
   });
 
+  // Per-user (when authenticated) so an institution's shared NAT IP is not
+  // exhausted by 100+ students loading their profile at once. Brute-force
+  // protection for sign-in / OTP lives on the account-aware limiters in
+  // authRoutes.js.
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100,
+    max: 600,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: userOrIpKey,
     skip: skipPreflight,
     message: {
       error: "Too many authentication attempts. Please try again later.",
@@ -265,6 +306,7 @@ export function securityMiddleware(app) {
     max: 30,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: userOrIpKey,
     skip: skipPreflight,
     message: {
       error: "Too many submission attempts. Please slow down.",

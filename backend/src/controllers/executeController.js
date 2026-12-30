@@ -8,7 +8,10 @@ import AuditLog from "../models/AuditLog.js";
 import { composeProgram } from "../services/wrapperGenerator.js";
 import { getStoredSignature } from "../services/signatureParser.js";
 import { executionService } from "../services/executionService.js";
-import { getChallengeTestCases } from "../services/challengeTestCases.js";
+import {
+  getChallengeTestCases,
+  getVisibleChallengeTestCases,
+} from "../services/challengeTestCases.js";
 
 function isJavaLanguage(language) {
   return !language || String(language).toLowerCase() === "java";
@@ -51,7 +54,9 @@ export async function runCode(req, res) {
         .json({ error: "This challenge is no longer active." });
     }
 
-    const testCases = getChallengeTestCases(challenge)
+    // Run preview only shows visible test cases. Hidden cases are still used
+    // for official grading on submit.
+    const testCases = getVisibleChallengeTestCases(challenge)
       .map((tc) => ({
         ...(tc._id ? { _id: tc._id } : {}),
         input: tc.input,

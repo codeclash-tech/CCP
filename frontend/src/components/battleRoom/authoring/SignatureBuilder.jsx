@@ -6,6 +6,7 @@ import {
   PROBLEM_TYPES,
 } from "../../../utils/constants";
 import { generateSignature, generateStarterCode } from "../../../services/battleRoomService";
+import CopyButton from "../../common/CopyButton";
 
 const inputStyle = {
   width: "100%",
@@ -356,6 +357,16 @@ export default function SignatureBuilder({
               <Wand2 size={12} />
               Preview Starter
             </button>
+            <CopyButton
+              text={starterPreview || activePreview || ""}
+              label="Copy starter"
+              title="Copy the generated Java starter code"
+            />
+            <CopyButton
+              text={JSON.stringify(signature, null, 2)}
+              label="Copy signature JSON"
+              title="Copy the structured function signature"
+            />
           </div>
           <pre
             style={{

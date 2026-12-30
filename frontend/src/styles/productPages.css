@@ -433,6 +433,31 @@
   color: #f6d17e;
 }
 
+.desktop-dashboard {
+  gap: clamp(16px, 2.4vh, 24px);
+  padding-top: clamp(16px, 2.5vh, 28px);
+  padding-bottom: 20px;
+}
+
+.desktop-dashboard-intro h1 {
+  font-size: clamp(28px, 2.6vw, 36px);
+}
+
+.desktop-dashboard-intro > div > p:last-child {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.desktop-daily-challenge {
+  min-height: 220px;
+  padding: clamp(24px, 3vw, 36px);
+}
+
+.desktop-dashboard-quick-link {
+  min-height: 86px;
+  padding: 14px;
+}
+
 @media (max-width: 760px) {
   .desktop-dashboard-intro {
     align-items: flex-start;

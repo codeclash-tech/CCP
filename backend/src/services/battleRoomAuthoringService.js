@@ -212,6 +212,7 @@ export function normalizeTestCases(rawTestCases, signature) {
   for (const tc of rawTestCases) {
     if (!tc) continue;
 const hasParameterValues = tc.parameterValues && typeof tc.parameterValues === "object";
+    const isHidden = tc.isHidden ? { isHidden: true } : {};
     if (hasParameterValues && signature && signature.name) {
       const input = convertParameterValuesToInput(signature, tc.parameterValues);
       out.push({
@@ -219,6 +220,7 @@ const hasParameterValues = tc.parameterValues && typeof tc.parameterValues === "
         expectedOutput: String(tc.expectedOutput ?? ""),
         description: tc.description || "",
         parameterValues: tc.parameterValues,
+        ...isHidden,
       });
     } else {
       out.push({
@@ -226,6 +228,7 @@ const hasParameterValues = tc.parameterValues && typeof tc.parameterValues === "
         expectedOutput: String(tc.expectedOutput ?? ""),
         description: tc.description || "",
         parameterValues: tc.parameterValues || undefined,
+        ...isHidden,
       });
     }
   }

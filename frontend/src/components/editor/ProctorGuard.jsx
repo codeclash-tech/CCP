@@ -14,6 +14,7 @@ export default function ProctorGuard({
   const {
     isFullscreen,
     warning,
+    fullscreenError,
     requestFullscreen,
   } = useProctorGuard({
     assessmentId,
@@ -96,6 +97,13 @@ export default function ProctorGuard({
           background: var(--accent-blue-bright);
           box-shadow: 0 0 16px var(--accent-blue-glow);
         }
+        .pg-error {
+          color: var(--color-danger);
+          font-size: 13px;
+          line-height: 1.5;
+          margin: 0 0 16px;
+          font-family: var(--font-ui);
+        }
         .pg-disqualified {
           border-color: var(--color-danger);
         }
@@ -134,6 +142,11 @@ export default function ProctorGuard({
               This {challengeLabel} requires fullscreen mode to maintain integrity.
               Please click the button below to enter fullscreen and start coding.
             </p>
+            {fullscreenError && (
+              <p className="pg-error" role="alert">
+                {fullscreenError}
+              </p>
+            )}
             <button className="pg-btn" onClick={requestFullscreen}>
               <Maximize2 size={16} />
               Enter Fullscreen

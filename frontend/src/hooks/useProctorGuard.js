@@ -12,9 +12,11 @@ export default function useProctorGuard({
   enabled = true,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState("");
   const [warning, setWarning] = useState(null);
   const enabledRef = useRef(enabled);
   const wasEnabledRef = useRef(enabled);
+  const desktopKioskRef = useRef(false);
   const sessionIdRef = useRef("");
   const sequenceRef = useRef(0);
   const onIntegrityEventRef = useRef(onIntegrityEvent);
@@ -65,27 +67,78 @@ export default function useProctorGuard({
           console.error("Failed to exit fullscreen after the assessment ended:", error);
         });
       }
+      if (desktopKioskRef.current) {
+        const desktopSetChallengeMode =
+          typeof window !== "undefined" &&
+          window.codeClashDesktop?.window?.setChallengeMode;
+        if (typeof desktopSetChallengeMode === "function") {
+          Promise.resolve(desktopSetChallengeMode(false)).catch(() => {});
+        }
+        desktopKioskRef.current = false;
+      }
       setIsFullscreen(false);
     }
     wasEnabledRef.current = enabled;
   }, [enabled]);
 
+  // Best-effort fullscreen. Returns true when the challenge is in a
+  // fullscreen/locked-down state (browser fullscreen OR desktop kiosk).
   const requestFullscreen = useCallback(async () => {
-    if (!enabledRef.current) return;
-    if (document.fullscreenElement) {
+    if (!enabledRef.current) return false;
+    setFullscreenError("");
+    if (
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement
+    ) {
       setIsFullscreen(true);
-      return;
+      return true;
     }
     try {
-      if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-        setIsFullscreen(true);
+      // Desktop app: use native kiosk/fullscreen for a locked-down experience.
+      const desktopSetChallengeMode =
+        typeof window !== "undefined" &&
+        window.codeClashDesktop?.window?.setChallengeMode;
+      if (typeof desktopSetChallengeMode === "function") {
+        try {
+          await desktopSetChallengeMode(true);
+          desktopKioskRef.current = true;
+          setIsFullscreen(true);
+          return true;
+        } catch {
+          // Fall back to the browser fullscreen API below.
+          desktopKioskRef.current = false;
+        }
       }
-    } catch {
+      const target = document.documentElement;
+      const request =
+        target.requestFullscreen ||
+        target.webkitRequestFullscreen ||
+        target.mozRequestFullScreen ||
+        target.msRequestFullscreen;
+      if (!request) {
+        // Browser/webview has no Fullscreen API — allow the participant to
+        // continue (the attempt is still monitored) instead of blocking.
+        setFullscreenError(
+          "Fullscreen is not available in this browser. You can continue to attend.",
+        );
+        setIsFullscreen(true);
+        return true;
+      }
+      await request.call(target);
+      setIsFullscreen(true);
+      return true;
+    } catch (error) {
       recordIntegrityEvent(
         "FULLSCREEN_EXIT",
         "Failed to enter fullscreen mode",
       );
+      setFullscreenError(
+        error?.message ||
+          "Fullscreen could not be enabled. Click Enter Fullscreen again, or continue without it.",
+      );
+      return false;
     }
   }, [recordIntegrityEvent]);
 
@@ -95,6 +148,13 @@ export default function useProctorGuard({
         console.error("Failed to exit assessment fullscreen:", error);
       });
     }
+    const desktopSetChallengeMode =
+      typeof window !== "undefined" &&
+      window.codeClashDesktop?.window?.setChallengeMode;
+    if (typeof desktopSetChallengeMode === "function") {
+      desktopSetChallengeMode(false).catch?.(() => {});
+    }
+    desktopKioskRef.current = false;
     setIsFullscreen(false);
   }, []);
 
@@ -103,7 +163,20 @@ export default function useProctorGuard({
 
     recordIntegrityEvent("ASSESSMENT_START", "Assessment monitoring started");
     const handleFullscreenChange = () => {
-      const isFs = !!document.fullscreenElement;
+      // The desktop app locks the window via a native kiosk mode, where the
+      // DOM never reports a fullscreenElement. In that case the native mode
+      // owns fullscreen, so a browser fullscreenchange signal must not flip
+      // the gate back on and strand the participant on the overlay.
+      const hasDesktopBridge =
+        typeof window !== "undefined" &&
+        typeof window.codeClashDesktop?.window?.setChallengeMode === "function";
+      if (hasDesktopBridge && desktopKioskRef.current) return;
+      const isFs = Boolean(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement,
+      );
       setIsFullscreen(isFs);
       if (!isFs) {
         recordIntegrityEvent("FULLSCREEN_EXIT", "Exited fullscreen mode");
@@ -122,6 +195,9 @@ export default function useProctorGuard({
 
     const handleCopy = (event) => {
       if (event.target?.closest?.(".monaco-editor")) return;
+      // Explicit copy controls (marked with data-ccp-copy) are legitimate
+      // author/participant actions — let them through and don't flag them.
+      if (event.target?.closest?.("[data-ccp-copy]")) return;
       event.preventDefault();
       recordIntegrityEvent("COPY_ATTEMPT", "Copy action outside editor detected");
     };
@@ -158,10 +234,12 @@ export default function useProctorGuard({
       }
 
       const isInEditor = event.target?.closest?.(".monaco-editor");
+      const isCopyControl = event.target?.closest?.("[data-ccp-copy]");
       if (
         (event.ctrlKey || event.metaKey) &&
         ["c", "v", "x"].includes(event.key.toLowerCase()) &&
-        !isInEditor
+        !isInEditor &&
+        !isCopyControl
       ) {
         event.preventDefault();
         event.stopPropagation();
@@ -180,6 +258,9 @@ export default function useProctorGuard({
     };
 
     document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+    document.addEventListener("mozfullscreenchange", handleFullscreenChange);
+    document.addEventListener("MSFullscreenChange", handleFullscreenChange);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     const onDesktopFocusChanged =
       window.codeClashDesktop?.window?.onAssessmentFocusChanged;
@@ -206,6 +287,9 @@ export default function useProctorGuard({
 
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
+      document.removeEventListener("mozfullscreenchange", handleFullscreenChange);
+      document.removeEventListener("MSFullscreenChange", handleFullscreenChange);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (removeDesktopFocusListener) {
         removeDesktopFocusListener();
@@ -224,8 +308,15 @@ export default function useProctorGuard({
   return {
     isFullscreen:
       isFullscreen ||
-      (typeof document !== "undefined" && !!document.fullscreenElement),
+      (typeof document !== "undefined" &&
+        Boolean(
+          document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement,
+        )),
     warning,
+    fullscreenError,
     isDisqualified: false,
     requestFullscreen,
     exitAssessment,

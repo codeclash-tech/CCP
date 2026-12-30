@@ -1,4 +1,4 @@
-import { PlusCircle, Trash2 } from "lucide-react";
+import { PlusCircle, Trash2, Eye, EyeOff } from "lucide-react";
 import { PARAM_PLACEHOLDER } from "../../../utils/constants";
 
 const inputStyle = {
@@ -79,14 +79,15 @@ const updateValue = (caseIndex, paramName, value) => {
       </div>
       <p style={{ color: "var(--text-muted)", fontSize: 11, fontFamily: "var(--font-ui)", margin: "0 0 12px" }}>
         Each parameter is its own input field. No raw stdin, no expected-output typing — the reference solution
-        generates expected outputs automatically.
+        generates expected outputs automatically. Use the <strong>Hidden</strong> toggle to keep a test case
+        out of participant previews (hidden cases are still used for grading).
       </p>
 
       {/* Column header */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: `24px repeat(${params.length}, 1fr) 1fr 34px`,
+          gridTemplateColumns: `24px repeat(${params.length}, 1fr) 1fr 76px 34px`,
           gap: 8,
           alignItems: "center",
           padding: "6px 0",
@@ -104,6 +105,9 @@ const updateValue = (caseIndex, paramName, value) => {
         <span style={{ color: "var(--text-muted)", fontSize: 10, fontFamily: "var(--font-ui)", textAlign: "center" }}>
           Description
         </span>
+        <span style={{ color: "var(--text-muted)", fontSize: 10, fontFamily: "var(--font-ui)", textAlign: "center", lineHeight: 1.3 }}>
+          Hidden
+        </span>
         <span />
       </div>
 
@@ -112,7 +116,7 @@ const updateValue = (caseIndex, paramName, value) => {
           key={index}
           style={{
             display: "grid",
-            gridTemplateColumns: `24px repeat(${params.length}, 1fr) 1fr 34px`,
+            gridTemplateColumns: `24px repeat(${params.length}, 1fr) 1fr 76px 34px`,
             gap: 8,
             alignItems: "center",
             marginBottom: 8,
@@ -144,6 +148,43 @@ const updateValue = (caseIndex, paramName, value) => {
               placeholder="Optional"
               style={{ ...inputStyle, fontSize: 11 }}
             />
+          </div>
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <button
+              type="button"
+              aria-pressed={Boolean(tc.isHidden)}
+              title={
+                tc.isHidden
+                  ? "Hidden from participants (used for grading only)"
+                  : "Visible to participants in run previews"
+              }
+              onClick={() => {
+                const updated = [...caseList];
+                updated[index] = { ...updated[index], isHidden: !tc.isHidden };
+                onChange(updated);
+              }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                padding: "5px 8px",
+                borderRadius: 6,
+                border: `1px solid ${tc.isHidden ? "var(--color-warning)" : "var(--border-color)"}`,
+                background: tc.isHidden
+                  ? "rgba(245, 158, 11, 0.12)"
+                  : "transparent",
+                color: tc.isHidden
+                  ? "var(--color-warning)"
+                  : "var(--text-muted)",
+                fontSize: 10.5,
+                fontFamily: "var(--font-ui)",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {tc.isHidden ? <EyeOff size={12} /> : <Eye size={12} />}
+              {tc.isHidden ? "Hidden" : "Visible"}
+            </button>
           </div>
           <button
             onClick={() => removeCase(index)}

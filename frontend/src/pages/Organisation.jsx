@@ -24,6 +24,7 @@ import PageSkeleton from "../components/layout/PageSkeleton";
 import { formatDate } from "../utils/helpers";
 import { useAuth } from "../context/AuthContext";
 import "./Organisation.css";
+import "./MyChallenges.css";
 
 function roomStatusLabel(room, now = Date.now()) {
   const start = room.startDate || room.startTime;

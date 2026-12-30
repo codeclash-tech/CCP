@@ -4,7 +4,6 @@ import {
   KeyRound,
   PlusCircle,
   Swords,
-  Trophy,
   Mail,
   Terminal,
   CheckCircle2,
@@ -86,9 +85,6 @@ export default function Home() {
                 <LockKeyhole size={16} aria-hidden="true" />
                 Start today&apos;s challenge
               </Link>
-              <Link className="desktop-daily-secondary" to="/my-challenges">
-                My challenges
-              </Link>
             </div>
           </div>
         </section>
@@ -106,7 +102,7 @@ export default function Home() {
               <span className="desktop-dashboard-icon"><Swords size={20} /></span>
               <span>
                 <strong>Battles</strong>
-                <small>Join a private coding evaluation.</small>
+                <small>Join a private team evaluation.</small>
               </span>
               <ArrowRight size={17} aria-hidden="true" />
             </Link>
@@ -115,14 +111,6 @@ export default function Home() {
               <span>
                 <strong>Create a Battle</strong>
                 <small>Set up challenges and invite others.</small>
-              </span>
-              <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-            <Link className="desktop-dashboard-quick-link" to="/my-challenges">
-              <span className="desktop-dashboard-icon"><Trophy size={20} /></span>
-              <span>
-                <strong>My Challenges</strong>
-                <small>See your attended challenges and leaderboards.</small>
               </span>
               <ArrowRight size={17} aria-hidden="true" />
             </Link>
@@ -673,7 +661,7 @@ export default function Home() {
         <div className="home-hero-content">
           <div className="home-eyebrow">
             <Swords size={15} />
-            <span>CogniClash · CODING EVALUATION · AN AMUX PRODUCT</span>
+            <span>CogniClash · SKILL EVALUATION · AN AMUX PRODUCT</span>
           </div>
 
           <h1>
@@ -683,9 +671,9 @@ export default function Home() {
           </h1>
 
           <p className="home-hero-description">
-            CogniClash is the evaluation engine of AMUX. Host coding battles,
-            run daily assessments, and rank talent on verifiable leaderboards —
-            built for technical hiring, colleges, and training academies.
+            CogniClash is the evaluation platform of AMUX. Run structured
+            assessments, host team challenges, and track progress with clear
+            results — built for hiring, education, and professional development.
           </p>
 
           <div className="home-actions">
@@ -693,11 +681,6 @@ export default function Home() {
               <LockKeyhole size={16} />
               Browse challenges
               <ArrowRight size={15} />
-            </Link>
-
-            <Link to="/my-challenges" className="home-btn secondary">
-              <Trophy size={15} />
-              My results
             </Link>
           </div>
 

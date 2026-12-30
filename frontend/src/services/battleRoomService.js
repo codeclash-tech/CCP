@@ -82,8 +82,15 @@ export const startRoom = (roomCode) =>
 export const getRoomByCode = (roomCode) =>
   api.get(`/battle-rooms/${roomCode}`).then((r) => r.data);
 
-export const joinRoom = (roomCode) =>
-  api.post("/battle-rooms/join", { roomCode }).then((r) => r.data);
+export const joinRoom = (roomCode, teamName = "") =>
+  api
+    .post("/battle-rooms/join", {
+      roomCode,
+      ...(teamName && String(teamName).trim()
+        ? { teamName: String(teamName).trim() }
+        : {}),
+    })
+    .then((r) => r.data);
 
 // Run requests execute code synchronously; submission requests only persist and
 // queue authoritative verification, so they use a short acknowledgement timeout.

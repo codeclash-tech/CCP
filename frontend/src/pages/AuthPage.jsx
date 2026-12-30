@@ -15,7 +15,6 @@ import {
   verifyRegistrationOtp,
 } from "../services/authService";
 import { useAuth } from "../context/AuthContext";
-import brandIcon from "../../../desktop/assets/codeclash.ico";
 
 const fieldStyle = {
   width: "100%",
@@ -240,10 +239,6 @@ export default function AuthPage({ mode }) {
       }}
     >
       <aside className="desktop-auth-intro">
-        <div className="desktop-auth-brand">
-          <img src={brandIcon} alt="" />
-          <span>CogniClash</span>
-        </div>
         <div className="desktop-auth-message">
           <span className="desktop-auth-icon">
             <Swords size={22} aria-hidden="true" />
@@ -257,7 +252,7 @@ export default function AuthPage({ mode }) {
         </div>
         <div className="desktop-auth-assurance">
           <ShieldCheck size={17} aria-hidden="true" />
-          <span>Your account and evaluation records are protected by CogniClash.</span>
+          <span>Your account and evaluation records are protected.</span>
         </div>
       </aside>
       <section
@@ -272,22 +267,12 @@ export default function AuthPage({ mode }) {
           position: "relative",
         }}
       >
-        {!isDesktop && (
-          <Link
-            to="/"
-            className="web-auth-home-link"
-            aria-label="Back to CogniClash home"
-          >
-            <img src={brandIcon} alt="" />
-            <span>CogniClash</span>
-          </Link>
-        )}
         <h1 style={{ color: "var(--text-primary)", fontSize: 21, margin: "0 0 6px" }}>
           {isRegistration
-            ? "Create your CogniClash account"
+            ? "Create your account"
             : resetMode
               ? "Reset your password"
-              : "Sign in to CogniClash"}
+              : "Sign in to your account"}
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: 13, margin: "0 0 22px" }}>
           {isRegistration
@@ -524,7 +509,7 @@ export default function AuthPage({ mode }) {
         </form>
 
         <p style={{ color: "var(--text-muted)", fontSize: 12, margin: "20px 0 0" }}>
-          {isRegistration ? "Already registered? " : resetMode ? "" : "New to CogniClash? "}
+          {isRegistration ? "Already registered? " : resetMode ? "" : "New here? "}
           {resetMode ? null : (
             <Link
               to={isRegistration ? "/login" : "/register"}

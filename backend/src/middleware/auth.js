@@ -4,8 +4,6 @@ import { verifyAccessToken } from "../services/tokenService.js";
 import config from "../config/env.js";
 import { beginExecutionPhase } from "../utils/executionPerformance.js";
 
-const JWT_SECRET = config.JWT_SECRET || "challenge-platform-jwt-secret-change-in-production";
-
 export async function authenticate(req, res, next) {
   const finishAuthentication = beginExecutionPhase("AUTH");
   try {
@@ -116,29 +114,7 @@ export function optionalAuth(req, res, next) {
 }
 
 export function generateToken(userId) {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "24h" });
-}
-
-export function generateOTPToken(userId) {
-  return jwt.sign({ userId, purpose: "otp" }, JWT_SECRET, { expiresIn: "10m" });
-}
-
-export function verifyApiKey(req, res, next) {
-  const apiKey = req.headers["x-api-key"];
-
-  if (!apiKey) {
-    return res.status(401).json({
-      success: false,
-      message: "API Key is required.",
-    });
-  }
-
-  if (apiKey !== process.env.API_KEY) {
-    return res.status(403).json({
-      success: false,
-      message: "Invalid API Key.",
-    });
-  }
-
-  next();
+  // Deprecated: use tokenService.generateAccessToken / generateLoginToken,
+  // which always sign with the configured JWT secret (no insecure fallback).
+  return jwt.sign({ userId }, config.JWT_SECRET, { expiresIn: "24h" });
 }
