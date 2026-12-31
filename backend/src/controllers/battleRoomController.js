@@ -1014,7 +1014,15 @@ export async function createRoom(req, res) {
       roomKey: room.roomCode,
     });
   } catch (error) {
-    console.error("Create battle room error:", error.message);
+    console.error("Create battle room error:", error.message, error.stack);
+    // Surface schema-validation reasons so the author can fix the question
+    // instead of seeing a generic failure. Other errors stay generic.
+    if (error?.name === "ValidationError" && error.errors) {
+      const first = Object.values(error.errors)[0];
+      if (first?.message) {
+        return res.status(400).json({ error: first.message });
+      }
+    }
     return res.status(500).json({ error: "Failed to create battle room." });
   }
 }
@@ -1295,6 +1303,19 @@ export async function updateRoom(req, res) {
           testCase.expectedOutput === null
         ) {
           return res.status(400).json({ error: `Question ${index + 1} has an invalid test case.` });
+        }
+        if (
+          testCase.input.trim() === "" &&
+          resolveTestCaseInput(testCase, question.signature || null).trim() === ""
+        ) {
+          return res.status(400).json({
+            error: `Question ${index + 1} has a test case with no input values.`,
+          });
+        }
+        if (String(testCase.expectedOutput ?? "").trim() === "") {
+          return res.status(400).json({
+            error: `Question ${index + 1} has a test case with no expected output. Generate expected outputs from the reference solution first.`,
+          });
         }
       }
       let signature = question.signature || null;
