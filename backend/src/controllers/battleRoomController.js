@@ -852,25 +852,21 @@ export async function createRoom(req, res) {
       }
     }
 
-    // Generate unique room code
+    // Generate a room code that is unique across ALL rooms, including
+    // soft-deleted ones, because the schema enforces a global unique index on
+    // roomCode. Checking only live rooms could produce a code that collides
+    // with a deleted room and fail at save time.
     let roomCode = generateRoomCode();
-    let existing = await BattleRoom.findOne({
-      roomCode,
-      isActive: true,
-      isDeleted: false,
-    });
     let attempts = 0;
-    while (existing && attempts < 10) {
+    while (
+      await BattleRoom.exists({ roomCode }) &&
+      attempts < 20
+    ) {
       roomCode = generateRoomCode();
-      existing = await BattleRoom.findOne({
-        roomCode,
-        isActive: true,
-        isDeleted: false,
-      });
       attempts++;
     }
 
-    if (attempts >= 10) {
+    if (attempts >= 20) {
       return res.status(500).json({
         error: "Failed to generate unique room code. Please try again.",
       });
@@ -1006,12 +1002,30 @@ export async function createRoom(req, res) {
       expiresAt: new Date(now.getTime() + ONE_YEAR_MS),
     });
 
-    await room.save();
+    let savedRoom;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await room.save();
+        savedRoom = room;
+        break;
+      } catch (saveError) {
+        // A concurrent create may grab the same code between check and save.
+        if (
+          saveError?.code === 11000 &&
+          saveError?.keyPattern?.roomCode &&
+          attempt < 2
+        ) {
+          room.roomCode = generateRoomCode();
+          continue;
+        }
+        throw saveError;
+      }
+    }
 
     return res.status(201).json({
       message: "Battle room created successfully!",
-      room: room.toCreatorJSON(),
-      roomKey: room.roomCode,
+      room: savedRoom.toCreatorJSON(),
+      roomKey: savedRoom.roomCode,
     });
   } catch (error) {
     console.error("Create battle room error:", error.message, error.stack);
