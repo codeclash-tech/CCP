@@ -13,6 +13,7 @@ import {
   getStoredSignature,
   validateSignature,
 } from "../services/signatureParser.js";
+import { convertParameterValuesToInput } from "../services/parameterConverter.js";
 import { composeStarterFile } from "../services/languageTemplates.js";
 import {
   getRoomReportData,
@@ -94,6 +95,37 @@ function getLeaderboardOrganization(submission) {
 
 function hashVersion(value) {
   return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
+}
+
+/**
+ * Resolve the canonical judge input for a test case. The parameter-based
+ * authoring wizard fills `parameterValues` and leaves `input` empty until the
+ * reference solution is run, so fall back to converting those values using the
+ * question signature when `input` was not provided.
+ */
+function resolveTestCaseInput(testCase, signature) {
+  if (
+    testCase &&
+    typeof testCase.input === "string" &&
+    testCase.input.trim() !== ""
+  ) {
+    return testCase.input;
+  }
+  const parameterValues = testCase?.parameterValues;
+  if (
+    parameterValues &&
+    typeof parameterValues === "object" &&
+    signature &&
+    signature.name
+  ) {
+    const storedSignature = getStoredSignature(signature);
+    const converted = convertParameterValuesToInput(
+      storedSignature,
+      parameterValues,
+    );
+    if (converted.trim() !== "") return converted;
+  }
+  return typeof testCase?.input === "string" ? testCase.input : "";
 }
 
 function getRoomQuestionTestCases(question) {
@@ -774,6 +806,23 @@ export async function createRoom(req, res) {
             error: `Question ${i + 1} has invalid test case format.`,
           });
         }
+        const hasParameterValues =
+          tc.parameterValues &&
+          typeof tc.parameterValues === "object" &&
+          Object.keys(tc.parameterValues).length > 0;
+        if (tc.input.trim() === "" && !hasParameterValues) {
+          return res.status(400).json({
+            error: `Question ${i + 1} has a test case with no input values.`,
+          });
+        }
+        if (
+          tc.input.trim() === "" &&
+          resolveTestCaseInput(tc, q.signature || null).trim() === ""
+        ) {
+          return res.status(400).json({
+            error: `Question ${i + 1} has a test case with no input values.`,
+          });
+        }
       }
     }
 
@@ -824,7 +873,7 @@ export async function createRoom(req, res) {
       }
 
       const testCases = getRoomQuestionTestCases(q).map((tc) => ({
-        input: tc.input,
+        input: resolveTestCaseInput(tc, signature),
         expectedOutput: tc.expectedOutput,
         description: tc.description || "",
         parameterValues: tc.parameterValues || null,
@@ -1238,7 +1287,7 @@ export async function updateRoom(req, res) {
         starterCodeByLanguage = {};
       }
       const normalizedTestCases = testCases.map((testCase) => ({
-        input: testCase.input,
+        input: resolveTestCaseInput(testCase, signature),
         expectedOutput: testCase.expectedOutput,
         description: testCase.description || "",
         parameterValues: testCase.parameterValues || null,

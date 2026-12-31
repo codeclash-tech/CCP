@@ -361,7 +361,15 @@ export default function CreateBattleRoom() {
           (q.signature.params || []).length > 0
         );
       case "cases":
-        return (q.testCases || []).length > 0;
+        return (
+          (q.testCases || []).length > 0 &&
+          (q.testCases || []).every((tc) =>
+            tc?.parameterValues &&
+            Object.values(tc.parameterValues).some(
+              (v) => v !== undefined && v !== null && String(v).trim() !== "",
+            ),
+          )
+        );
       case "reference":
         return (q.referenceSolution || "").trim() !== "";
       default:
