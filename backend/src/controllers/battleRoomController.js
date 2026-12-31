@@ -97,6 +97,27 @@ function hashVersion(value) {
   return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
 }
 
+const BATTLE_ROOM_DIFFICULTIES = ["EASY", "MEDIUM", "HARD"];
+const BATTLE_ROOM_PROBLEM_TYPES = [
+  "array", "string", "linked-list", "tree", "graph", "matrix",
+  "dynamic-programming", "greedy", "stack", "queue", "binary-search",
+  "math", "bit-manipulation", "custom",
+];
+
+/**
+ * Coerce authoring-form values into the values the BattleRoom schema accepts,
+ * so a stray case difference or unknown option never fails room.save().
+ */
+function normalizeQuestionDifficulty(value) {
+  const upper = String(value || "").trim().toUpperCase();
+  return BATTLE_ROOM_DIFFICULTIES.includes(upper) ? upper : "MEDIUM";
+}
+
+function normalizeQuestionProblemType(value) {
+  const lower = String(value || "").trim().toLowerCase();
+  return BATTLE_ROOM_PROBLEM_TYPES.includes(lower) ? lower : "array";
+}
+
 /**
  * Resolve the canonical judge input for a test case. The parameter-based
  * authoring wizard fills `parameterValues` and leaves `input` empty until the
@@ -823,6 +844,11 @@ export async function createRoom(req, res) {
             error: `Question ${i + 1} has a test case with no input values.`,
           });
         }
+        if (String(tc.expectedOutput ?? "").trim() === "") {
+          return res.status(400).json({
+            error: `Question ${i + 1} has a test case with no expected output. Generate expected outputs from the reference solution first.`,
+          });
+        }
       }
     }
 
@@ -884,7 +910,7 @@ export async function createRoom(req, res) {
         description: q.description.trim(),
         explanation: q.explanation || "",
         constraints: q.constraints || "",
-        difficulty: q.difficulty || "MEDIUM",
+        difficulty: normalizeQuestionDifficulty(q.difficulty),
         category: q.category || "Custom",
         tags: q.tags || [],
         examples: q.examples || [],
@@ -897,7 +923,7 @@ export async function createRoom(req, res) {
         starterCodeByLanguage, // Will be populated on read with fresh starters
         testCases,
         points: q.points || 100,
-        problemType: q.problemType || "array",
+        problemType: normalizeQuestionProblemType(q.problemType),
         functionSignature: q.functionSignature || "",
         functionName,
         expectedOutputSource: q.expectedOutputSource || "manual",
@@ -1298,7 +1324,7 @@ export async function updateRoom(req, res) {
         description: question.description.trim(),
         explanation: question.explanation || "",
         constraints: question.constraints || "",
-        difficulty: question.difficulty || "MEDIUM",
+        difficulty: normalizeQuestionDifficulty(question.difficulty),
         category: question.category || "Custom",
         tags: question.tags || [],
         examples: question.examples || [],
@@ -1308,7 +1334,7 @@ export async function updateRoom(req, res) {
         starterCodeByLanguage,
         testCases: normalizedTestCases,
         points: question.points || 100,
-        problemType: question.problemType || "array",
+        problemType: normalizeQuestionProblemType(question.problemType),
         functionSignature: question.functionSignature || "",
         functionName,
         expectedOutputSource: question.expectedOutputSource || "manual",

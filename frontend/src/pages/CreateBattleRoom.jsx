@@ -371,7 +371,13 @@ export default function CreateBattleRoom() {
           )
         );
       case "reference":
-        return (q.referenceSolution || "").trim() !== "";
+        return (
+          (q.referenceSolution || "").trim() !== "" &&
+          (q.testCases || []).length > 0 &&
+          (q.testCases || []).every(
+            (tc) => String(tc?.expectedOutput ?? "").trim() !== "",
+          )
+        );
       default:
         return true;
     }
@@ -1028,15 +1034,22 @@ export default function CreateBattleRoom() {
             Cancel
           </button>
           {currentStep < STEPS.length - 1 ? (
-            <button
-              onClick={goNext}
-              disabled={!canGoNext}
-              className="btn-primary"
-              style={{ padding: "10px 32px", fontSize: 13, opacity: canGoNext ? 1 : 0.5 }}
-            >
-              Continue
-              <ChevronRight size={14} />
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {currentStepId === "reference" && !canGoNext && (
+                <span style={{ color: "var(--text-muted)", fontSize: 11, fontFamily: "var(--font-ui)" }}>
+                  Run "Generate expected outputs" for every test case first.
+                </span>
+              )}
+              <button
+                onClick={goNext}
+                disabled={!canGoNext}
+                className="btn-primary"
+                style={{ padding: "10px 32px", fontSize: 13, opacity: canGoNext ? 1 : 0.5 }}
+              >
+                Continue
+                <ChevronRight size={14} />
+              </button>
+            </div>
           ) : (
             <button
               onClick={handleCreate}
