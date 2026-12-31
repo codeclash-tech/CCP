@@ -118,6 +118,46 @@ function normalizeQuestionProblemType(value) {
   return BATTLE_ROOM_PROBLEM_TYPES.includes(lower) ? lower : "array";
 }
 
+const SCHEDULE_DURATION_UNITS = [
+  { unit: "weeks", minutes: 10080 },
+  { unit: "days", minutes: 1440 },
+  { unit: "hours", minutes: 60 },
+  { unit: "minutes", minutes: 1 },
+];
+const MAX_TIME_LIMIT = 2000;
+
+/**
+ * Express a duration in minutes as a schema-valid { value, unit } pair
+ * (timeLimit 1..2000, unit weeks/days/hours/minutes).
+ *
+ * Prefers a unit that divides the duration evenly, then falls back to the
+ * smallest unit that still fits the 2000 cap (rounded up, so the battle window
+ * is never shortened). Windows longer than 2000 minutes that do not divide
+ * evenly into days/hours previously fell through to "raw minutes" and broke
+ * room.save() with a max-value validation error.
+ */
+function toTimeLimit(durationMinutes) {
+  const exact = SCHEDULE_DURATION_UNITS.find(
+    ({ minutes }) =>
+      durationMinutes % minutes === 0 && durationMinutes / minutes <= MAX_TIME_LIMIT,
+  );
+  if (exact) {
+    return { value: durationMinutes / exact.minutes, unit: exact.unit };
+  }
+  // Fall back to the smallest unit that still fits, for the closest match
+  // (e.g. 4019 min -> 67 hours = 4020 min, not 1 week).
+  const fitting = [...SCHEDULE_DURATION_UNITS]
+    .reverse()
+    .find(({ minutes }) => durationMinutes / minutes <= MAX_TIME_LIMIT);
+  if (fitting) {
+    return {
+      value: Math.ceil(durationMinutes / fitting.minutes),
+      unit: fitting.unit,
+    };
+  }
+  return { value: MAX_TIME_LIMIT, unit: "weeks" };
+}
+
 /**
  * Resolve the canonical judge input for a test case. The parameter-based
  * authoring wizard fills `parameterValues` and leaves `input` empty until the
@@ -958,21 +998,7 @@ export async function createRoom(req, res) {
         error: "Scheduled battle duration is outside the supported range.",
       });
     }
-    const durationUnits = [
-      { unit: "weeks", minutes: 10080 },
-      { unit: "days", minutes: 1440 },
-      { unit: "hours", minutes: 60 },
-      { unit: "minutes", minutes: 1 },
-    ];
-    const duration = durationUnits.find(
-      ({ minutes }) =>
-        scheduledDurationMinutes % minutes === 0 &&
-        scheduledDurationMinutes / minutes <= 2000,
-    );
-    const tValue = duration
-      ? scheduledDurationMinutes / duration.minutes
-      : scheduledDurationMinutes;
-    const tUnit = duration?.unit || "minutes";
+    const { value: tValue, unit: tUnit } = toTimeLimit(scheduledDurationMinutes);
 
     const room = new BattleRoom({
       roomCode,
@@ -1397,15 +1423,8 @@ export async function updateRoom(req, res) {
     if (start <= now || durationMinutes < 1 || durationMinutes > 2000 * 10080) {
       return res.status(400).json({ error: "Choose a future schedule within the supported duration." });
     }
-    const durationUnits = [
-      { unit: "weeks", minutes: 10080 },
-      { unit: "days", minutes: 1440 },
-      { unit: "hours", minutes: 60 },
-      { unit: "minutes", minutes: 1 },
-    ];
-    const duration = durationUnits.find(({ minutes }) =>
-      durationMinutes % minutes === 0 && durationMinutes / minutes <= 2000,
-    );
+    const { value: timeLimitValue, unit: timeLimitUnit } =
+      toTimeLimit(durationMinutes);
     room.title = title.trim();
     room.description = typeof description === "string" ? description : "";
     room.questions = processedQuestions;
@@ -1423,8 +1442,8 @@ export async function updateRoom(req, res) {
     room.endTime = end;
     room.startDate = start;
     room.endDate = end;
-    room.timeLimit = duration ? durationMinutes / duration.minutes : durationMinutes;
-    room.timeLimitUnit = duration?.unit || "minutes";
+    room.timeLimit = timeLimitValue;
+    room.timeLimitUnit = timeLimitUnit;
     await room.save();
     return res.json({ message: "Battle room updated.", room: room.toCreatorJSON() });
   } catch (error) {
