@@ -167,7 +167,9 @@ export default function BattleRoom() {
 
   const [joinCode, setJoinCode] = useState(location.state?.joinRoomCode || "");
   const [joinNickname, setJoinNickname] = useState("");
+  const [joinTeamName, setJoinTeamName] = useState("");
   const [joinTeammateNames, setJoinTeammateNames] = useState([]);
+  const [joinTeamSize, setJoinTeamSize] = useState(1);
   const [joinRoomDetails, setJoinRoomDetails] = useState(null);
   const [loadingJoinRoom, setLoadingJoinRoom] = useState(false);
   const [joinError, setJoinError] = useState("");
@@ -225,14 +227,17 @@ export default function BattleRoom() {
       setJoinError("Load the room details before joining.");
       return;
     }
-    const teammateCount = Math.max(0, (joinRoomDetails.teamCapacity || 1) - 1);
+    const teammateCount = Math.max(0, joinTeamSize - 1);
     if (
       !joinNickname.trim() ||
+      ((joinRoomDetails.teamCapacity || 1) > 1 && !joinTeamName.trim()) ||
       joinTeammateNames.length !== teammateCount ||
       joinTeammateNames.some((name) => !name.trim())
     ) {
       setJoinError(
-        `Enter your nickname and all ${teammateCount} teammate name${teammateCount === 1 ? "" : "s"}.`,
+        (joinRoomDetails.teamCapacity || 1) > 1
+          ? "Enter your team name, nickname, and a name for each selected teammate."
+          : "Enter your nickname.",
       );
       return;
     }
@@ -241,6 +246,7 @@ export default function BattleRoom() {
     try {
       await joinRoom(joinCode.trim().toUpperCase(), {
         nickname: joinNickname.trim(),
+        teamName: joinTeamName.trim(),
         teammateNames: joinTeammateNames.map((name) => name.trim()),
       });
       navigate(`/battle-room/${joinCode.trim().toUpperCase()}/challenge`);
@@ -264,9 +270,9 @@ export default function BattleRoom() {
       const { room } = await getRoomJoinInfo(normalizedCode);
       setJoinRoomDetails(room);
       setJoinNickname("");
-      setJoinTeammateNames(
-        Array(Math.max(0, (room.teamCapacity || 1) - 1)).fill(""),
-      );
+      setJoinTeamName("");
+      setJoinTeamSize(1);
+      setJoinTeammateNames([]);
     } catch (err) {
       setJoinRoomDetails(null);
       setJoinError(err.message || "Could not load this room.");
@@ -499,6 +505,8 @@ export default function BattleRoom() {
                   setJoinCode(e.target.value.toUpperCase());
                   setJoinRoomDetails(null);
                   setJoinNickname("");
+                  setJoinTeamName("");
+                  setJoinTeamSize(1);
                   setJoinTeammateNames([]);
                 }}
                 placeholder="Enter Room Key (e.g. ABC123)"
@@ -530,8 +538,31 @@ export default function BattleRoom() {
               {joinRoomDetails && (
                 <>
                   <div style={{ color: "var(--text-secondary)", fontSize: 12 }}>
-                    <strong>{joinRoomDetails.title}</strong> · {joinRoomDetails.teamCapacity || 1} participant{(joinRoomDetails.teamCapacity || 1) === 1 ? "" : "s"} per team
+                    <strong>{joinRoomDetails.title}</strong> · {(joinRoomDetails.teamCapacity || 1) === 1
+                      ? "Individual"
+                      : `up to ${joinRoomDetails.teamCapacity} participants per team`}
                   </div>
+                  {(joinRoomDetails.teamCapacity || 1) > 1 && (
+                    <input
+                      type="text"
+                      value={joinTeamName}
+                      onChange={(event) => setJoinTeamName(event.target.value)}
+                      placeholder="Team name"
+                      maxLength={60}
+                      aria-label="Team name"
+                      required
+                      style={{
+                        background: "var(--bg-card)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: 6,
+                        padding: "9px 12px",
+                        color: "var(--text-primary)",
+                        fontSize: 13,
+                        fontFamily: "var(--font-ui)",
+                        outline: "none",
+                      }}
+                    />
+                  )}
                   <input
                     type="text"
                     value={joinNickname}
@@ -551,6 +582,48 @@ export default function BattleRoom() {
                       outline: "none",
                     }}
                   />
+                  <label
+                    style={{
+                      display: "grid",
+                      gap: 6,
+                      color: "var(--text-secondary)",
+                      fontSize: 12,
+                    }}
+                  >
+                    Team size (including you)
+                    <select
+                      value={joinTeamSize}
+                      onChange={(event) => {
+                        const nextSize = Number(event.target.value);
+                        setJoinTeamSize(nextSize);
+                        setJoinTeammateNames((current) =>
+                          Array.from(
+                            { length: Math.max(0, nextSize - 1) },
+                            (_, index) => current[index] || "",
+                          ),
+                        );
+                      }}
+                      aria-label="Team size including you"
+                      style={{
+                        background: "var(--bg-card)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: 6,
+                        padding: "9px 12px",
+                        color: "var(--text-primary)",
+                        fontSize: 13,
+                        fontFamily: "var(--font-ui)",
+                      }}
+                    >
+                      {Array.from(
+                        { length: Math.max(1, joinRoomDetails.teamCapacity || 1) },
+                        (_, index) => index + 1,
+                      ).map((size) => (
+                        <option key={size} value={size}>
+                          {size} participant{size === 1 ? "" : "s"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {joinTeammateNames.map((name, index) => (
                     <input
                       key={index}

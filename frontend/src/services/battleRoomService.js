@@ -73,9 +73,6 @@ export const getRoomForEdit = (roomCode) =>
 export const updateRoom = (roomCode, roomData) =>
   api.put(`/battle-rooms/${roomCode}`, roomData).then((r) => r.data);
 
-export const getRoomParticipants = (roomCode) =>
-  api.get(`/battle-rooms/${roomCode}/participants`).then((r) => r.data);
-
 export const updateRoomAllowlist = (roomCode, accessData) =>
   api.put(`/battle-rooms/${roomCode}/allowlist`, accessData).then((r) => r.data);
 
@@ -178,6 +175,7 @@ export const joinRoom = (roomCode, participant = {}) =>
     .post("/battle-rooms/join", {
       roomCode,
       nickname: participant.nickname,
+      teamName: participant.teamName,
       teammateNames: participant.teammateNames,
     })
     .then((r) => r.data);

@@ -6,6 +6,7 @@ import {
   getRoomForEdit,
   getRoomJoinInfo,
   getRoomParticipants,
+  joinRoom,
   updateRoomAllowlist,
 } from "../src/controllers/battleRoomController.js";
 
@@ -96,6 +97,108 @@ test("room join details expose only the team size and room schedule", async () =
   assert.equal(res.body.room.status, "ACTIVE");
   assert.equal("questions" in res.body.room, false);
   assert.equal("expectedOutput" in res.body.room, false);
+});
+
+test("room join accepts any team roster up to the creator's maximum", async () => {
+  const room = {
+    roomCode: "ABCDE2",
+    teamCapacity: 4,
+    status: "CLOSED",
+  };
+  await withRoomQueryMock(room, async () => {
+    for (const teammateNames of [[], ["Alex"], ["Alex", "Sam"], ["Alex", "Sam", "Jo"]]) {
+      const res = responseRecorder();
+      await joinRoom(
+        {
+          body: {
+            roomCode: "ABCDE2",
+            nickname: "Coder",
+            teamName: "Team A",
+            teammateNames,
+          },
+          userId: "candidate-id",
+          tokenPayload: {},
+          user: {
+            name: "Candidate",
+            email: "candidate@example.com",
+            isVerified: true,
+          },
+        },
+        res,
+      );
+      assert.equal(res.statusCode, 400);
+      assert.equal(res.body.error, "This battle has already ended.");
+    }
+
+    const tooManyNames = responseRecorder();
+    await joinRoom(
+      {
+        body: {
+          roomCode: "ABCDE2",
+          nickname: "Coder",
+          teamName: "Team A",
+          teammateNames: ["Alex", "Sam", "Jo", "Pat"],
+        },
+        userId: "candidate-id",
+        tokenPayload: {},
+        user: {
+          name: "Candidate",
+          email: "candidate@example.com",
+          isVerified: true,
+        },
+      },
+      tooManyNames,
+    );
+    assert.equal(tooManyNames.statusCode, 400);
+    assert.equal(
+      tooManyNames.body.error,
+      "This room allows up to 3 teammate name(s).",
+    );
+  });
+
+  await withRoomQueryMock(
+    { roomCode: "ABCDE2", teamCapacity: 1, status: "CLOSED" },
+    async () => {
+      const individual = responseRecorder();
+      await joinRoom(
+        {
+          body: { roomCode: "ABCDE2", nickname: "Solo" },
+          userId: "candidate-id",
+          tokenPayload: {},
+          user: {
+            name: "Candidate",
+            email: "candidate@example.com",
+            isVerified: true,
+          },
+        },
+        individual,
+      );
+      assert.equal(individual.statusCode, 400);
+      assert.equal(individual.body.error, "This battle has already ended.");
+    },
+  );
+
+  await withRoomQueryMock(
+    { roomCode: "ABCDE2", teamCapacity: 4, status: "CLOSED" },
+    async () => {
+      const missingTeamName = responseRecorder();
+      await joinRoom(
+        {
+          body: { roomCode: "ABCDE2", nickname: "Coder", teammateNames: [] },
+          userId: "candidate-id",
+          tokenPayload: {},
+          user: {
+            name: "Candidate",
+            email: "candidate@example.com",
+            isVerified: true,
+          },
+        },
+        missingTeamName,
+      );
+      assert.equal(missingTeamName.statusCode, 400);
+      assert.match(missingTeamName.body.error, /team name/i);
+    },
+  );
 });
 
 test("saved room management APIs require authentication and enforce room ownership in handlers", () => {

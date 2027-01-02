@@ -8,7 +8,6 @@ import {
   Loader2,
   Pencil,
   X,
-  ShieldCheck,
   Building2,
   CalendarDays,
   Sparkles,
@@ -167,7 +166,7 @@ export default function Profile() {
           border-radius: 22px;
           background:
             radial-gradient(120% 140% at 100% 0%, rgba(56, 189, 248, 0.22), transparent 55%),
-            radial-gradient(90% 120% at 0% 100%, rgba(168, 85, 247, 0.18), transparent 60%),
+            radial-gradient(90% 120% at 0% 100%, rgba(45, 212, 191, 0.1), transparent 60%),
             linear-gradient(160deg, rgba(15, 30, 58, 0.75), var(--bg-elevated));
           box-shadow: 0 22px 48px rgba(0, 0, 0, 0.38);
         }
@@ -177,7 +176,7 @@ export default function Profile() {
           position: absolute;
           inset: 0 0 auto 0;
           height: 2px;
-          background: linear-gradient(90deg, transparent, #38bdf8, #a855f7, transparent);
+          background: linear-gradient(90deg, transparent, #38bdf8, #2dd4bf, transparent);
           opacity: 0.85;
         }
 
@@ -198,7 +197,7 @@ export default function Profile() {
           width: 92px;
           height: 92px;
           border-radius: 50%;
-          background: linear-gradient(140deg, rgba(56, 189, 248, 0.25), rgba(168, 85, 247, 0.22));
+          background: linear-gradient(140deg, rgba(56, 189, 248, 0.25), rgba(45, 212, 191, 0.18));
           border: 1px solid rgba(56, 189, 248, 0.45);
           box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), inset 0 0 0 4px rgba(10, 16, 30, 0.5);
         }
@@ -275,16 +274,10 @@ export default function Profile() {
           color: #cfe9ff;
         }
 
-        .profile-chip-verified {
-          border-color: rgba(34, 197, 94, 0.35);
-          background: rgba(34, 197, 94, 0.1);
-          color: var(--color-success);
-        }
-
         .profile-chip-role {
-          border-color: rgba(168, 85, 247, 0.35);
-          background: rgba(168, 85, 247, 0.12);
-          color: #e4d0ff;
+          border-color: rgba(56, 189, 248, 0.35);
+          background: rgba(56, 189, 248, 0.12);
+          color: #cfe9ff;
         }
 
         .profile-hero-actions {
@@ -443,36 +436,6 @@ export default function Profile() {
           border: 1px solid rgba(34, 197, 94, 0.3);
         }
 
-        .profile-footer {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 14px;
-          margin-top: 24px;
-          padding-top: 18px;
-          border-top: 1px solid var(--border-color);
-          flex-wrap: wrap;
-        }
-
-        .profile-footer-text {
-          margin: 0;
-          color: var(--text-muted);
-          font-size: 12px;
-          line-height: 1.55;
-          max-width: 440px;
-        }
-
-        .profile-footer-mark {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          color: var(--text-muted);
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.1em;
-          opacity: 0.85;
-        }
-
         .profile-saving-icon {
           animation: profile-spin 1s linear infinite;
         }
@@ -547,12 +510,6 @@ export default function Profile() {
                   <Sparkles size={12} aria-hidden="true" />
                   {roleLabel}
                 </span>
-                <span
-                  className={`profile-chip${verified ? " profile-chip-verified" : ""}`}
-                >
-                  <ShieldCheck size={12} aria-hidden="true" />
-                  {verified ? "Verified account" : "Unverified account"}
-                </span>
               </div>
             </div>
 
@@ -576,7 +533,7 @@ export default function Profile() {
           <div className="profile-card-head">
             <h2 className="profile-card-title">
               <Users size={16} aria-hidden="true" />
-              Account details
+              Profile details
             </h2>
             {success && !editing && (
               <span
@@ -674,15 +631,6 @@ export default function Profile() {
                     {error}
                   </p>
                 )}
-                <div className="profile-footer">
-                  <p className="profile-footer-text">
-                    Your account information is displayed here based on your
-                    current account details.
-                  </p>
-                  <span className="profile-footer-mark">
-                    <ShieldCheck size={13} /> COGNICLASH ACCOUNT
-                  </span>
-                </div>
               </>
             )}
           </div>

@@ -129,6 +129,12 @@ export default function BattleRoomLeaderboard() {
   const loadedRoomCodeRef = useRef(null);
   const loadedDeliveryRoomRef = useRef(null);
   const hasLoadedDataRef = useRef(false);
+  const completedTeams = leaderboard.filter(
+    (row) => row.status === "COMPLETED",
+  ).length;
+  const activeTeams = leaderboard.filter((row) =>
+    ["PENDING", "PROCESSING"].includes(row.status),
+  ).length;
 
   useEffect(() => {
     let active = true;
@@ -429,17 +435,6 @@ export default function BattleRoomLeaderboard() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {isCreator ? (
             <button
-              onClick={() => navigate(`/battle-room/${roomCode}/participants`)}
-              className="btn-secondary"
-              style={{ padding: "8px 16px", fontSize: 12 }}
-              title="Monitor who solved and their scores"
-            >
-              <Users size={13} />
-              Participants &amp; scores
-            </button>
-          ) : null}
-          {isCreator ? (
-            <button
               onClick={handleDownloadResults}
               disabled={downloading}
               className="btn-secondary"
@@ -550,6 +545,53 @@ export default function BattleRoomLeaderboard() {
         </div>
       )}
 
+      {isCreator && !loading && !error && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+            gap: 10,
+            marginBottom: 14,
+          }}
+        >
+          {[
+            ["Joined teams", leaderboard.length],
+            ["Completed", completedTeams],
+            ["In progress", activeTeams],
+          ].map(([label, count]) => (
+            <div
+              key={label}
+              style={{
+                padding: "12px 14px",
+                border: "1px solid var(--border-color)",
+                borderRadius: 10,
+                background: "var(--bg-elevated)",
+              }}
+            >
+              <span
+                style={{
+                  display: "block",
+                  color: "var(--text-muted)",
+                  fontSize: 11,
+                }}
+              >
+                {label}
+              </span>
+              <strong
+                style={{
+                  display: "block",
+                  marginTop: 4,
+                  color: "var(--text-primary)",
+                  fontSize: 20,
+                }}
+              >
+                {count}
+              </strong>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Leaderboard table */}
       {loading ? (
         <LeaderboardSkeleton />
@@ -559,6 +601,7 @@ export default function BattleRoomLeaderboard() {
         </div>
       ) : (
         <div
+          className="leaderboard-table-scroll"
           style={{
             background: "var(--bg-elevated)",
             border: "1px solid var(--border-color)",
@@ -566,7 +609,50 @@ export default function BattleRoomLeaderboard() {
             overflowX: "auto",
           }}
         >
+          <style>{`
+            @media (max-width: 760px) {
+              .leaderboard-table-scroll { overflow-x: visible !important; }
+              .leaderboard-grid-header { display: none !important; }
+              .leaderboard-grid-row {
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+                min-width: 0 !important;
+                align-items: start !important;
+                gap: 10px !important;
+              }
+              .leaderboard-grid-row > div:nth-child(2) {
+                grid-column: 1 / -1;
+                white-space: normal !important;
+                overflow: visible !important;
+                text-overflow: unset !important;
+                overflow-wrap: anywhere;
+              }
+              .leaderboard-grid-row > div:nth-child(3)::before,
+              .leaderboard-grid-row > div:nth-child(4)::before,
+              .leaderboard-grid-row > div:nth-child(5)::before,
+              .leaderboard-grid-row > div:nth-child(6)::before,
+              .leaderboard-grid-row > div:nth-child(7)::before {
+                display: block;
+                margin-bottom: 5px;
+                color: var(--text-muted);
+                font-size: 9px;
+                font-weight: 600;
+                text-align: left;
+                text-transform: uppercase;
+              }
+              .leaderboard-grid-row > div:nth-child(3)::before { content: "Score"; }
+              .leaderboard-grid-row > div:nth-child(4)::before { content: "Solved"; }
+              .leaderboard-grid-row > div:nth-child(5)::before { content: "Test cases"; }
+              .leaderboard-grid-row > div:nth-child(6)::before { content: "Status"; }
+              .leaderboard-grid-row > div:nth-child(7) {
+                grid-column: 1 / -1;
+              }
+              .leaderboard-grid-row > div:nth-child(7)::before {
+                content: "Attempts by question";
+              }
+            }
+          `}</style>
           <div
+            className="leaderboard-grid-header"
             style={{
               padding: "14px 16px",
               borderBottom: "1px solid var(--border-color)",
@@ -598,8 +684,8 @@ export default function BattleRoomLeaderboard() {
             style={{
               display: "grid",
               gridTemplateColumns:
-                "60px minmax(220px, 1.4fr) 100px 120px minmax(260px, 1.6fr)",
-              minWidth: 780,
+                "60px minmax(240px, 1.4fr) 90px 90px 110px 110px minmax(240px, 1.5fr)",
+              minWidth: 1050,
               gap: 12,
               padding: "8px 16px",
               borderBottom: "1px solid var(--border-color)",
@@ -612,9 +698,11 @@ export default function BattleRoomLeaderboard() {
             }}
           >
             <div style={{ textAlign: "center" }}>Rank</div>
-            <div>Team / nickname</div>
+            <div>Team / participant</div>
             <div style={{ textAlign: "right" }}>Score</div>
             <div style={{ textAlign: "center" }}>Solved</div>
+            <div style={{ textAlign: "center" }}>Test cases</div>
+            <div style={{ textAlign: "center" }}>Status</div>
             <div>Attempts by question</div>
           </div>
 
@@ -634,11 +722,12 @@ export default function BattleRoomLeaderboard() {
             leaderboard.map((row) => (
               <div
                 key={row.userId || row.rank}
+                className="leaderboard-grid-row"
                 style={{
                   display: "grid",
                   gridTemplateColumns:
-                    "60px minmax(220px, 1.4fr) 100px 120px minmax(260px, 1.6fr)",
-                  minWidth: 780,
+                    "60px minmax(240px, 1.4fr) 90px 90px 110px 110px minmax(240px, 1.5fr)",
+                  minWidth: 1050,
                   gap: 12,
                   padding: "10px 16px",
                   borderBottom: "1px solid var(--border-color)",
@@ -677,7 +766,7 @@ export default function BattleRoomLeaderboard() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {row.name}
+                  {row.teamName || row.name}
                   {row.isCurrentUser && (
                     <span
                       style={{
@@ -688,6 +777,19 @@ export default function BattleRoomLeaderboard() {
                     >
                       (you)
                     </span>
+                  )}
+                  {row.teamName && row.name && (
+                    <div
+                      style={{
+                        color: "var(--text-muted)",
+                        fontSize: 10,
+                        fontWeight: 400,
+                        whiteSpace: "normal",
+                        marginTop: 4,
+                      }}
+                    >
+                      Lead: {row.name}
+                    </div>
                   )}
                   {row.teammateNames?.length > 0 && (
                     <div
@@ -700,6 +802,24 @@ export default function BattleRoomLeaderboard() {
                       }}
                     >
                       Teammates: {row.teammateNames.join(", ")}
+                    </div>
+                  )}
+                  {isCreator && (
+                    <div
+                      style={{
+                        marginTop: 4,
+                        color: "var(--text-muted)",
+                        fontSize: 10,
+                        fontWeight: 400,
+                        whiteSpace: "normal",
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {row.participantEmail || "Email unavailable"}
+                      {row.organization ? ` · ${row.organization}` : ""}
+                      {row.joinedAt
+                        ? ` · Joined ${new Date(row.joinedAt).toLocaleString()}`
+                        : ""}
                     </div>
                   )}
                 </div>
@@ -716,6 +836,33 @@ export default function BattleRoomLeaderboard() {
                   style={{ color: "var(--text-muted)", textAlign: "center" }}
                 >
                   {row.solvedCount || 0}/{room?.questionCount || row.totalQuestions}
+                </div>
+                <div style={{ color: "var(--text-muted)", textAlign: "center" }}>
+                  {row.totalPassed || 0}/{row.totalTestCases || 0}
+                </div>
+                <div style={{ textAlign: "center" }}>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      padding: "4px 7px",
+                      borderRadius: 999,
+                      background:
+                        row.status === "COMPLETED"
+                          ? "rgba(34, 197, 94, 0.12)"
+                          : row.status === "DISQUALIFIED"
+                            ? "rgba(218, 54, 51, 0.12)"
+                            : "var(--bg-card)",
+                      color:
+                        row.status === "COMPLETED"
+                          ? "var(--color-success)"
+                          : row.status === "DISQUALIFIED"
+                            ? "var(--color-danger)"
+                            : "var(--text-muted)",
+                      fontSize: 10,
+                    }}
+                  >
+                    {String(row.status || "PENDING").replace(/_/g, " ")}
+                  </span>
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {(row.attemptsByQuestion || []).map((attempt, index) => (

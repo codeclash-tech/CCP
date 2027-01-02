@@ -707,7 +707,7 @@ export default function CreateBattleRoom() {
               <input type="number" value={maxParticipants} onChange={(e) => setMaxParticipants(parseInt(e.target.value) || 10)} min={1} max={500} style={inputStyle} />
             </div>
             <div>
-              <label style={labelStyle}>Participants per team</label>
+              <label style={labelStyle}>Maximum team size</label>
               <select
                 value={teamCapacity}
                 onChange={(event) => setTeamCapacity(Number(event.target.value))}
@@ -715,12 +715,12 @@ export default function CreateBattleRoom() {
               >
                 {[1, 2, 3, 4, 5].map((capacity) => (
                   <option key={capacity} value={capacity}>
-                    {capacity} {capacity === 1 ? "participant (individual)" : "participants per team"}
+                    {capacity} {capacity === 1 ? "participant (individual)" : "participants maximum"}
                   </option>
                 ))}
               </select>
               <p style={{ color: "var(--text-muted)", fontSize: 11, margin: "5px 0 0" }}>
-                One person codes. Joining participants enter their nickname and {teamCapacity - 1} teammate name{teamCapacity === 2 ? "" : "s"}.
+                Includes the participant at the keyboard. Teams may join with fewer people than this maximum.
               </p>
             </div>
             <fieldset style={{ border: "1px solid var(--border-color)", borderRadius: 8, padding: 12, margin: 0 }}>

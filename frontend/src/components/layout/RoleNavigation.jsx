@@ -2,8 +2,6 @@ import { useState } from "react";
 import {
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   UserRound,
   X,
 } from "lucide-react";
@@ -33,10 +31,8 @@ function preloadRoute(path) {
 
 export default function RoleNavigation({
   open = false,
-  collapsed = false,
   onNavigate,
   onToggle,
-  onToggleCollapsed,
 }) {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
@@ -62,7 +58,7 @@ export default function RoleNavigation({
   return (
     <aside
       id="role-navigation"
-      className={`role-navigation${open ? " is-open" : ""}${collapsed ? " is-collapsed" : ""}`}
+      className={`role-navigation${open ? " is-open" : ""}`}
     >
       <div className="role-navigation-header">
         <p className="role-navigation-welcome">
@@ -71,21 +67,6 @@ export default function RoleNavigation({
             ? user.organization
             : user.name || "there"}
         </p>
-        <button
-          type="button"
-          className="role-navigation-collapse-toggle"
-          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-          aria-controls="role-navigation"
-          aria-expanded={!collapsed}
-          title={collapsed ? "Expand navigation" : "Collapse navigation"}
-          onClick={() => onToggleCollapsed?.(!collapsed)}
-        >
-          {collapsed ? (
-            <PanelLeftOpen size={17} aria-hidden="true" />
-          ) : (
-            <PanelLeftClose size={17} aria-hidden="true" />
-          )}
-        </button>
         <button
           type="button"
           className="role-navigation-mobile-toggle"
@@ -112,7 +93,6 @@ export default function RoleNavigation({
             onPointerEnter={() => preloadRoute(path)}
             onFocus={() => preloadRoute(path)}
             aria-label={label}
-            title={collapsed ? label : undefined}
           >
             {Icon && <Icon size={16} aria-hidden="true" />}
             <span>{label}</span>
@@ -126,7 +106,6 @@ export default function RoleNavigation({
           onPointerEnter={() => preloadRoute("/profile")}
           onFocus={() => preloadRoute("/profile")}
           aria-label="Profile"
-          title={collapsed ? "Profile" : undefined}
         >
           <UserRound size={16} aria-hidden="true" />
           <span>Profile</span>
@@ -135,7 +114,6 @@ export default function RoleNavigation({
           type="button"
           onClick={handleSignOut}
           aria-label="Sign out"
-          title={collapsed ? "Sign out" : undefined}
         >
           <LogOut size={16} aria-hidden="true" />
           <span>Sign out</span>

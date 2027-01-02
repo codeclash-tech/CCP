@@ -27,6 +27,10 @@ test("leaderboard includes nicknames, roster, solved count and combined per-ques
             _id: "submission-id",
             userId: { _id: "participant-id", name: "Account name" },
             participantName: "Code nickname",
+            teamName: "Team Alpha",
+            participantEmail: "candidate@example.com",
+            participantOrganization: "Cogniclash Academy",
+            createdAt: new Date("2026-04-01T10:00:00.000Z"),
             teammateNames: ["Teammate"],
             totalScore: 50,
             totalPassed: 2,
@@ -56,13 +60,23 @@ test("leaderboard includes nicknames, roster, solved count and combined per-ques
   try {
     const data = await getBattleRoomLeaderboard("abc123", "participant-id");
     assert.equal(data.leaderboard[0].name, "Code nickname");
+    assert.equal(data.leaderboard[0].teamName, "Team Alpha");
     assert.deepEqual(data.leaderboard[0].teammateNames, ["Teammate"]);
+    assert.equal("participantEmail" in data.leaderboard[0], false);
     assert.equal(data.leaderboard[0].solvedCount, 1);
     assert.deepEqual(
       data.leaderboard[0].attemptsByQuestion.map(({ attempts }) => attempts),
       [3, 1],
     );
     assert.equal(data.leaderboard[0].isCurrentUser, true);
+
+    const creatorData = await getBattleRoomLeaderboard("abc123", "creator-id");
+    assert.equal(creatorData.leaderboard[0].participantEmail, "candidate@example.com");
+    assert.equal(creatorData.leaderboard[0].organization, "Cogniclash Academy");
+    assert.equal(
+      creatorData.leaderboard[0].joinedAt.toISOString(),
+      "2026-04-01T10:00:00.000Z",
+    );
   } finally {
     BattleRoom.findOne = originalFindOne;
     BattleRoomSubmission.exists = originalExists;

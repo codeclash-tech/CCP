@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   Building2,
   PlusCircle,
   Swords,
@@ -11,13 +10,11 @@ import {
   ArrowRight,
   Pencil,
   Trash2,
-  Activity,
   Brain,
 } from "lucide-react";
 import api from "../services/api";
 import {
   getMyRooms,
-  getRoomLeaderboard,
   deleteRoom,
 } from "../services/battleRoomService";
 import PageSkeleton from "../components/layout/PageSkeleton";
@@ -61,10 +58,6 @@ export default function Organisation() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [selectedRoom, setSelectedRoom] = useState(null);
-  const [leaderboard, setLeaderboard] = useState(null);
-  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
-  const [leaderboardError, setLeaderboardError] = useState("");
   const [deletingCode, setDeletingCode] = useState("");
 
   const load = useCallback(async () => {
@@ -90,23 +83,6 @@ export default function Organisation() {
   useEffect(() => {
     load();
   }, [load]);
-
-  const openRoom = async (room) => {
-    setSelectedRoom(room);
-    setLeaderboard(null);
-    setLeaderboardLoading(true);
-    setLeaderboardError("");
-    try {
-      const data = await getRoomLeaderboard(room.roomCode);
-      setLeaderboard(data);
-    } catch (loadError) {
-      setLeaderboardError(
-        loadError.message || "Could not load the leaderboard.",
-      );
-    } finally {
-      setLeaderboardLoading(false);
-    }
-  };
 
   const handleDelete = async (room) => {
     if (
@@ -140,70 +116,6 @@ export default function Organisation() {
         ),
       )
     : null;
-
-  if (selectedRoom) {
-    return (
-      <main className="organisation-page">
-        <button
-          type="button"
-          className="my-challenges-back"
-          onClick={() => {
-            setSelectedRoom(null);
-            setLeaderboard(null);
-          }}
-        >
-          <ArrowLeft size={15} /> Back to My Hosted challenges
-        </button>
-        <header className="challenges-header">
-          <p className="challenges-eyebrow">CHALLENGE MONITOR</p>
-          <h1>{selectedRoom.title}</h1>
-          <p>
-            Key {selectedRoom.roomCode} · {selectedRoom.participantCount || 0}{" "}
-            participant
-            {selectedRoom.participantCount === 1 ? "" : "s"}
-          </p>
-        </header>
-        {leaderboardLoading ? (
-          <PageSkeleton compact label="Loading leaderboard" rows={3} />
-        ) : leaderboardError ? (
-          <p className="weekly-error" role="alert">
-            {leaderboardError}
-          </p>
-        ) : leaderboard?.leaderboard?.length ? (
-          <div className="my-challenges-table-wrap">
-            <table className="my-challenges-table">
-              <thead>
-                <tr>
-                  <th>Rank</th>
-                  <th>Participant</th>
-                  <th>Organisation</th>
-                  <th>Score</th>
-                  <th>Passed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {leaderboard.leaderboard.map((entry) => (
-                  <tr key={entry.userId}>
-                    <td>{entry.rank}</td>
-                    <td>{entry.name || "Participant"}</td>
-                    <td>{entry.organization || "—"}</td>
-                    <td>{Number(entry.totalScore || 0).toFixed(2)}</td>
-                    <td>
-                      {entry.totalPassed}/{entry.totalTestCases}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="my-challenges-empty">
-            No completed submissions have been ranked yet.
-          </p>
-        )}
-      </main>
-    );
-  }
 
   return (
     <main className="organisation-page">
@@ -368,14 +280,6 @@ export default function Organisation() {
                       <button
                         type="button"
                         className="cc-card-save"
-                        title="Monitor challenge"
-                        onClick={() => openRoom(room)}
-                      >
-                        <Activity size={13} /> Monitor
-                      </button>
-                      <button
-                        type="button"
-                        className="cc-card-save"
                         title="Delete challenge"
                         disabled={deletingCode === room.roomCode}
                         onClick={() => handleDelete(room)}
@@ -389,7 +293,9 @@ export default function Organisation() {
                         type="button"
                         className="cc-card-enter"
                         style={{ marginLeft: "auto" }}
-                        onClick={() => openRoom(room)}
+                        onClick={() =>
+                          navigate(`/battle-room/${room.roomCode}/leaderboard`)
+                        }
                       >
                         <Users size={13} /> Leaderboard
                         <ArrowRight size={13} />

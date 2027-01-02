@@ -1868,7 +1868,8 @@ export async function joinRoom(req, res) {
     const {
       roomCode,
       nickname: rawNickname,
-      teammateNames: rawTeammateNames,
+      teamName: rawTeamName,
+      teammateNames: rawTeammateNames = [],
     } = req.body;
     const userId = req.userId;
     const name = req.user?.name;
@@ -1927,9 +1928,22 @@ export async function joinRoom(req, res) {
     const teammateNames = rawTeammateNames.map((name) =>
       name.replace(/[\u0000-\u001f\u007f]/g, "").trim(),
     );
-    if (teammateNames.length !== Math.max(0, (room.teamCapacity || 1) - 1)) {
+    const maxTeammates = Math.max(0, (room.teamCapacity || 1) - 1);
+    if (teammateNames.length > maxTeammates) {
       return res.status(400).json({
-        error: `This room requires exactly ${Math.max(0, (room.teamCapacity || 1) - 1)} teammate name(s).`,
+        error: `This room allows up to ${maxTeammates} teammate name(s).`,
+      });
+    }
+    const teamName =
+      typeof rawTeamName === "string"
+        ? rawTeamName.replace(/[\u0000-\u001f\u007f]/g, "").trim()
+        : "";
+    if (
+      teamName.length > 60 ||
+      ((room.teamCapacity || 1) > 1 && !teamName)
+    ) {
+      return res.status(400).json({
+        error: "A team name of 1 to 60 characters is required for this room.",
       });
     }
 
@@ -2008,7 +2022,7 @@ export async function joinRoom(req, res) {
         participantEmail: normalizedEmail,
         participantName: nickname,
         participantOrganization: organization,
-        teamName: "",
+        teamName,
         teammateNames,
         questionResults: room.questions.map((q) => ({
           questionId: q._id,
@@ -2039,7 +2053,7 @@ export async function joinRoom(req, res) {
     } else if (existingSubmission && existingSubmission.status === "PENDING") {
       await BattleRoomSubmission.updateOne(
         { _id: existingSubmission._id, status: "PENDING" },
-        { $set: { participantName: nickname, teammateNames, teamName: "" } },
+        { $set: { participantName: nickname, teammateNames, teamName } },
       );
     }
     warmUpJudgeEngine();

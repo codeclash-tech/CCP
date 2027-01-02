@@ -50,20 +50,53 @@ export function attachBattleRoomLeaderboardSocket(server) {
     if (channel.loading || channel.clients.size === 0) return;
     channel.loading = true;
     try {
-      const firstClient = channel.clients.values().next().value;
-      const data = await getBattleRoomLeaderboard(roomCode, firstClient.userId);
+      const clientsByRole = new Map();
       for (const client of channel.clients) {
-        sendJson(client, {
-          type: "leaderboard",
-          data: {
-            ...data,
-            isCreator: client.isCreator,
-            leaderboard: data.leaderboard.map((row) => ({
-              ...row,
-              isCurrentUser: String(row.userId) === String(client.userId),
-            })),
-          },
-        });
+        const role = client.isCreator ? "creator" : "participant";
+        const clients = clientsByRole.get(role) || [];
+        clients.push(client);
+        clientsByRole.set(role, clients);
+      }
+
+      const snapshots = await Promise.all(
+        [...clientsByRole.entries()].map(async ([role, clients]) => {
+          try {
+            const data = await getBattleRoomLeaderboard(
+              roomCode,
+              clients[0].userId,
+            );
+            return { role, clients, data };
+          } catch (error) {
+            console.error(
+              `[BattleRoomLeaderboardSocket] ${role} snapshot failed:`,
+              error.message,
+            );
+            for (const client of clients) {
+              sendJson(client, {
+                type: "error",
+                message: "The live leaderboard could not be refreshed.",
+              });
+            }
+            return null;
+          }
+        }),
+      );
+
+      for (const snapshot of snapshots) {
+        if (!snapshot) continue;
+        const { clients, data } = snapshot;
+        for (const client of clients) {
+          sendJson(client, {
+            type: "leaderboard",
+            data: {
+              ...data,
+              leaderboard: data.leaderboard.map((row) => ({
+                ...row,
+                isCurrentUser: String(row.userId) === String(client.userId),
+              })),
+            },
+          });
+        }
       }
     } catch (error) {
       console.error("[BattleRoomLeaderboardSocket] Snapshot failed:", error.message);

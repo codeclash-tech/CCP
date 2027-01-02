@@ -5,6 +5,7 @@ import {
   Route,
   Navigate,
   useLocation,
+  useParams,
   Link,
 } from "react-router-dom";
 import { ArrowUpRight, Monitor, ShieldCheck } from "lucide-react";
@@ -31,7 +32,6 @@ import {
 const Home = lazy(() => import("../pages/Home"));
 const BattleRoom = lazy(() => import("../pages/BattleRoom"));
 const CreateBattleRoom = lazy(() => import("../pages/CreateBattleRoom"));
-const RoomParticipants = lazy(() => import("../pages/RoomParticipants"));
 const BattleRoomChallenge = lazy(() => import("../pages/BattleRoomChallenge"));
 const BattleRoomLeaderboard = lazy(
   () => import("../pages/BattleRoomLeaderboard"),
@@ -60,7 +60,6 @@ const isDesktop = isDesktopRuntime();
 
 function AppLayout({ children }) {
   const [navigationOpen, setNavigationOpen] = useState(false);
-  const [navigationCollapsed, setNavigationCollapsed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(
     () =>
       typeof document !== "undefined" && Boolean(document.fullscreenElement),
@@ -84,15 +83,13 @@ function AppLayout({ children }) {
       {isDesktop && !isFullscreen && <DesktopTitleBar />}
       {!isFullscreen && !user && <Navbar />}
       <div
-        className={`app-shell-body${user ? " app-shell-body-authenticated" : ""}${user && navigationCollapsed ? " app-shell-body-navigation-collapsed" : ""}${isDesktop && !user ? " desktop-app-shell-unauthenticated" : ""}`}
+        className={`app-shell-body${user ? " app-shell-body-authenticated" : ""}${isDesktop && !user ? " desktop-app-shell-unauthenticated" : ""}`}
       >
         {user && (
           <RoleNavigation
             open={navigationOpen}
-            collapsed={navigationCollapsed}
             onNavigate={() => setNavigationOpen(false)}
             onToggle={setNavigationOpen}
-            onToggleCollapsed={setNavigationCollapsed}
           />
         )}
         {user && navigationOpen && (
@@ -184,6 +181,11 @@ function StrictDesktopGate() {
 /* Guards                                                              */
 /* ------------------------------------------------------------------ */
 
+function RoomParticipantsRedirect() {
+  const { roomCode } = useParams();
+  return <Navigate to={`/battle-room/${roomCode}/leaderboard`} replace />;
+}
+
 function ProtectedLayout({ children, allowedRoles, fullScreen = false }) {
   const { user, isAuthenticated, loading, sessionError } = useAuth();
   const location = useLocation();
@@ -194,6 +196,7 @@ function ProtectedLayout({ children, allowedRoles, fullScreen = false }) {
       </AppLayout>
     );
   }
+
   if (sessionError && !isAuthenticated) {
     return (
       <Navigate
@@ -627,11 +630,7 @@ export default function AppRouter() {
           />
           <Route
             path="/battle-room/:roomCode/participants"
-            element={
-              <ProtectedLayout>
-                <RoomParticipants />
-              </ProtectedLayout>
-            }
+            element={<RoomParticipantsRedirect />}
           />
           <Route
             path="/battle-room/:roomCode/challenge"
