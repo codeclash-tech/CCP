@@ -8,9 +8,10 @@ process.env.EMAIL_FROM = "";
 const { sendVerificationEmail } = await import(
   "../src/services/emailDispatchService.js"
 );
-const { sendChallengeCompletionEmail } = await import(
-  "../src/services/emailService.js"
-);
+const {
+  sendBattleRoomResultsEmail,
+  sendChallengeCompletionEmail,
+} = await import("../src/services/emailService.js");
 const certificatePdf = Buffer.from("%PDF-certificate-test");
 
 test("sends the existing verification email through Resend", async () => {
@@ -163,6 +164,12 @@ test("sends concise completion email without results or question details", async
     assert.match(requestBody.text, /Congratulations, Developer!/);
     assert.match(requestBody.text, /successfully completed Algorithms Room/);
     assert.match(requestBody.text, /certificate is attached as a PDF/);
+    assert.match(requestBody.text, /https:\/\/amux\.in/);
+    assert.match(requestBody.text, /startups, and companies can host coding events/i);
+    assert.match(requestBody.text, /daily coding challenges to support placement preparation/i);
+    assert.match(requestBody.text, /mention Cogniclash at amux\.in/i);
+    assert.match(requestBody.html, /href="https:\/\/amux\.in"/);
+    assert.match(requestBody.html, /LinkedIn or elsewhere/);
     assert.equal(requestBody.attachments[0].filename, "battle-room.pdf");
     assert.equal(requestBody.attachments[0].content_type, "application/pdf");
     assert.equal(
@@ -171,6 +178,55 @@ test("sends concise completion email without results or question details", async
     );
     assert.doesNotMatch(requestBody.text, /score|rank|question|test case|result/i);
     assert.doesNotMatch(requestBody.html, /score|rank|question|test case|result/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    process.env.RESEND_API_KEY = originalApiKey;
+    process.env.EMAIL_FROM = originalEmailFrom;
+  }
+});
+
+test("emails the creator an Excel workbook with the battle results", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.RESEND_API_KEY;
+  const originalEmailFrom = process.env.EMAIL_FROM;
+  const workbook = Buffer.from("excel-workbook-test");
+  let requestBody;
+
+  globalThis.fetch = async (url, request) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    requestBody = JSON.parse(request.body);
+    return new Response(JSON.stringify({ id: "room-report-email-id" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  try {
+    process.env.RESEND_API_KEY = "unit-test-key";
+    process.env.EMAIL_FROM = "CodeClash <no-reply@example.com>";
+    const result = await sendBattleRoomResultsEmail({
+      email: "creator@example.com",
+      creatorName: "Room Creator",
+      challengeName: "Algorithms Room",
+      workbook,
+      filename: "room-results-ABC123.xlsx",
+    });
+
+    assert.equal(result.success, true);
+    assert.deepEqual(requestBody.to, ["creator@example.com"]);
+    assert.equal(requestBody.subject, "Battle results: Algorithms Room");
+    assert.equal(
+      requestBody.attachments[0].filename,
+      "room-results-ABC123.xlsx",
+    );
+    assert.equal(
+      requestBody.attachments[0].content_type,
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    assert.equal(
+      Buffer.from(requestBody.attachments[0].content, "base64").toString(),
+      workbook.toString(),
+    );
   } finally {
     globalThis.fetch = originalFetch;
     process.env.RESEND_API_KEY = originalApiKey;

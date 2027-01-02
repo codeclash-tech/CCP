@@ -294,7 +294,9 @@ export async function retryPendingCompletionEmails() {
 
   await Promise.all([
     ...weekly.map(({ _id }) => dispatchWeeklyCompletionEmail(_id)),
-    ...battles.map(({ _id }) => dispatchBattleRoomCompletionEmail(_id)),
+    ...battles.map(({ _id }) =>
+      dispatchBattleRoomCompletionEmail(_id, { force: true }),
+    ),
     ...learningCertificates.map(({ _id }) => dispatchLearningCertificateEmail(_id)),
   ]);
 

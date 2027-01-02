@@ -73,7 +73,15 @@ test("completed eligible submissions receive current certificate snapshots and r
       teammateNames: [],
       completedAt: submissions[1].submittedAt,
     });
-    assert.equal(updates.get("no-passing-cases"), null);
+    assert.deepEqual(updates.get("no-passing-cases"), {
+      roomCode: "ABC123",
+      roomTitle: "Sample Battle",
+      rank: 3,
+      totalParticipants: 3,
+      totalTestCases: 2,
+      teammateNames: [],
+      completedAt: submissions[2].submittedAt,
+    });
   } finally {
     BattleRoomSubmission.find = originalFind;
     BattleRoomSubmission.updateOne = originalUpdateOne;

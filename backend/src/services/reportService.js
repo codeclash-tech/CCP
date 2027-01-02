@@ -3,6 +3,10 @@ import ExcelJS from "exceljs";
 import BattleRoom from "../models/BattleRoom.js";
 import BattleRoomSubmission from "../models/BattleRoomSubmission.js";
 import { countRoomTestCases } from "./battleRoomScoring.js";
+import {
+  getRoomRank,
+  sortRoomSubmissions,
+} from "./battleRoomRanking.js";
 
 /**
  * Fetch and verify access to room report data.
@@ -33,32 +37,7 @@ export async function getRoomReportData(roomCode, userId) {
   })
     .populate("userId", "name email organization")
     .lean();
-  submissions.sort((a, b) => {
-    if ((b.totalScore || 0) !== (a.totalScore || 0)) {
-      return (b.totalScore || 0) - (a.totalScore || 0);
-    }
-    if ((b.totalPassed || 0) !== (a.totalPassed || 0)) {
-      return (b.totalPassed || 0) - (a.totalPassed || 0);
-    }
-    if ((a.totalFailed || 0) !== (b.totalFailed || 0)) {
-      return (a.totalFailed || 0) - (b.totalFailed || 0);
-    }
-    const aTime = (a.questionResults || []).reduce(
-      (sum, q) => sum + (q.timeToSolve || 0),
-      0,
-    );
-    const bTime = (b.questionResults || []).reduce(
-      (sum, q) => sum + (q.timeToSolve || 0),
-      0,
-    );
-    const timeDifference = aTime - bTime;
-    if (timeDifference !== 0) return timeDifference;
-    return (a.participantName || a.userId?.name || "").localeCompare(
-      b.participantName || b.userId?.name || "",
-      undefined,
-      { sensitivity: "base" },
-    );
-  });
+  sortRoomSubmissions(submissions);
 
   // Compute Analytics
   const totalParticipants = submissions.length;
@@ -116,7 +95,7 @@ export async function getRoomReportData(roomCode, userId) {
       : Math.max(1, Math.floor((new Date() - new Date(sub.startTime)) / 1000));
 
     return {
-      rank: idx + 1,
+      rank: getRoomRank(submissions, idx),
       submissionId: sub._id,
       userId: sub.userId?._id,
       name: sub.participantName || sub.userId?.name || "Anonymous",
@@ -127,6 +106,13 @@ export async function getRoomReportData(roomCode, userId) {
       totalFailed: sub.totalFailed || 0,
       totalQuestions: sub.totalQuestions || room.questions.length,
       totalTestCases,
+      solvedCount: (sub.questionResults || []).filter(
+        (result) => result.status === "ACCEPTED",
+      ).length,
+      runAttempts: (sub.questionResults || []).reduce(
+        (total, result) => total + (Number(result.runAttempts) || 0),
+        0,
+      ),
       status: sub.status,
       startTime: sub.startTime,
       submittedAt: sub.submittedAt,
@@ -196,9 +182,11 @@ export async function buildRoomResultsWorkbook(room, participants) {
   const worksheet = workbook.addWorksheet("Results");
   worksheet.columns = [
     { header: "Rank", key: "rank", width: 12 },
-    { header: "Student Name", key: "name", width: 32 },
+    { header: "Nickname", key: "name", width: 32 },
     { header: "Organization", key: "organization", width: 32 },
     { header: "Score", key: "score", width: 16 },
+    { header: "Questions solved", key: "solvedCount", width: 20 },
+    { header: "Run clicks", key: "runAttempts", width: 14 },
   ];
   worksheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   worksheet.getRow(1).fill = {
@@ -207,7 +195,7 @@ export async function buildRoomResultsWorkbook(room, participants) {
     fgColor: { argb: "FF1D4ED8" },
   };
   worksheet.views = [{ state: "frozen", ySplit: 1 }];
-  worksheet.autoFilter = "A1:D1";
+  worksheet.autoFilter = "A1:F1";
 
   participants.forEach((participant) => {
     worksheet.addRow({
@@ -215,6 +203,8 @@ export async function buildRoomResultsWorkbook(room, participants) {
       name: participant.name,
       organization: participant.organization || "Unspecified",
       score: participant.totalScore,
+      solvedCount: participant.solvedCount || 0,
+      runAttempts: participant.runAttempts || 0,
     });
   });
 

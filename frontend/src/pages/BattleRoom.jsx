@@ -110,6 +110,12 @@ function getRoomStatusLabel(room, now = Date.now()) {
   return "Upcoming";
 }
 
+function isRoomExpired(room, now = Date.now()) {
+  const endTime = room.endDate || room.endTime;
+  const end = endTime ? new Date(endTime).getTime() : NaN;
+  return room.status === "CLOSED" || (Number.isFinite(end) && end <= now);
+}
+
 function getStatusColor(status) {
   if (status === "Live") return "var(--color-success)";
   if (status === "Completed" || status === "Disqualified") {
@@ -191,6 +197,7 @@ export default function BattleRoom() {
   const [joinedRooms, setJoinedRooms] = useState(
     () => joinedRoomsCache?.rooms || [],
   );
+  const [roomsCurrentTime, setRoomsCurrentTime] = useState(Date.now());
   const [hasMyRooms, setHasMyRooms] = useState(Boolean(myRoomsCache));
   const [hasJoinedRooms, setHasJoinedRooms] = useState(
     Boolean(joinedRoomsCache),
@@ -211,6 +218,20 @@ export default function BattleRoom() {
     my: myRoomsCache?.fetchedAt || 0,
     joined: joinedRoomsCache?.fetchedAt || 0,
   });
+  const visibleMyRooms = myRooms.filter(
+    (room) => !isRoomExpired(room, roomsCurrentTime),
+  );
+  const visibleJoinedRooms = joinedRooms.filter(
+    (room) => !isRoomExpired(room, roomsCurrentTime),
+  );
+
+  useEffect(() => {
+    const interval = window.setInterval(
+      () => setRoomsCurrentTime(Date.now()),
+      30_000,
+    );
+    return () => window.clearInterval(interval);
+  }, []);
 
   const handleJoin = async () => {
     if (isMobileDevice()) {
@@ -703,7 +724,7 @@ export default function BattleRoom() {
                 Try again
               </button>
             </div>
-          ) : myRooms.length === 0 ? (
+          ) : visibleMyRooms.length === 0 ? (
             <div style={{ padding: 32, textAlign: "center", color: "var(--text-muted)", fontFamily: "var(--font-ui)", fontSize: 13 }}>
               You haven't created any rooms yet.
             </div>
@@ -716,7 +737,7 @@ export default function BattleRoom() {
                 <div>Participants</div>
                 <div>Created</div>
               </div>
-              {myRooms.map((room) => (
+              {visibleMyRooms.map((room) => (
                 <div
                   key={room.id}
                   onClick={() => {
@@ -783,7 +804,7 @@ export default function BattleRoom() {
                 Try again
               </button>
             </div>
-          ) : joinedRooms.length === 0 ? (
+          ) : visibleJoinedRooms.length === 0 ? (
             <div style={{ padding: 32, textAlign: "center", color: "var(--text-muted)", fontFamily: "var(--font-ui)", fontSize: 13 }}>
               You haven't joined any rooms yet.
             </div>
@@ -796,7 +817,7 @@ export default function BattleRoom() {
                 <div>Status</div>
                 <div>Submitted</div>
               </div>
-              {joinedRooms.map((room) => (
+              {visibleJoinedRooms.map((room) => (
                 <div
                   key={room.id}
                   onClick={() => {

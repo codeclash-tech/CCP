@@ -49,6 +49,15 @@ function writeLeaderboardCache(roomCode, userId, data) {
   }
 }
 
+function clearLeaderboardCache(roomCode, userId) {
+  if (!roomCode || !userId) return;
+  try {
+    sessionStorage.removeItem(`ccp:leaderboard:${userId}:${roomCode}`);
+  } catch (error) {
+    console.warn("Unable to clear battle room leaderboard cache:", error.message);
+  }
+}
+
 function LeaderboardSkeleton() {
   return (
     <div style={{ padding: 16 }}>
@@ -116,8 +125,8 @@ export default function BattleRoomLeaderboard() {
   );
   const [loading, setLoading] = useState(!cachedLeaderboard);
   const [error, setError] = useState("");
-  const [liveStatus, setLiveStatus] = useState("Connecting to live leaderboard...");
   const [successMessage, setSuccessMessage] = useState("");
+  const [deliveryError, setDeliveryError] = useState("");
   const [isCreator, setIsCreator] = useState(
     cachedLeaderboard?.isCreator || false,
   );
@@ -127,7 +136,6 @@ export default function BattleRoomLeaderboard() {
   const [resultDelivery, setResultDelivery] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const loadedRoomCodeRef = useRef(null);
-  const loadedDeliveryRoomRef = useRef(null);
   const hasLoadedDataRef = useRef(false);
   const completedTeams = leaderboard.filter(
     (row) => row.status === "COMPLETED",
@@ -142,13 +150,13 @@ export default function BattleRoomLeaderboard() {
     const isNewRoom = loadedRoomCodeRef.current !== roomCode;
     if (isNewRoom) {
       loadedRoomCodeRef.current = roomCode;
-      loadedDeliveryRoomRef.current = null;
       const cached = readLeaderboardCache(roomCode, userId);
       hasLoadedDataRef.current = Boolean(cached);
       setRoom(cached?.room || null);
       setLeaderboard(cached?.leaderboard || []);
       setIsCreator(cached?.isCreator || false);
       setResultDelivery(null);
+      setDeliveryError("");
       setError("");
       setLoading(!cached);
     }
@@ -167,24 +175,20 @@ export default function BattleRoomLeaderboard() {
         writeLeaderboardCache(roomCode, userId, data);
         setError("");
         hasLoadedDataRef.current = true;
-        if (
-          data.isCreator &&
-          data.room?.status === "CLOSED" &&
-          loadedDeliveryRoomRef.current !== roomCode
-        ) {
-          const delivery = await getRoomResultDelivery(roomCode);
-          if (active) {
-            setResultDelivery(delivery);
-            loadedDeliveryRoomRef.current = roomCode;
-          }
-        } else {
-          setResultDelivery(null);
-        }
+        if (data.room?.status !== "CLOSED") setResultDelivery(null);
       } catch (err) {
         if (active && /not found/i.test(err.message || "")) {
-          if (!hasLoadedDataRef.current) {
-            setError("This battle room is no longer available.");
-          }
+          stopSocket?.();
+          stopSocket = null;
+          clearInterval(fallbackInterval);
+          fallbackInterval = null;
+          clearLeaderboardCache(roomCode, userId);
+          hasLoadedDataRef.current = false;
+          setRoom(null);
+          setLeaderboard([]);
+          setResultDelivery(null);
+          setDeliveryError("");
+          setError("This battle room is no longer available.");
           return;
         }
         if (active && !hasLoadedDataRef.current) {
@@ -199,7 +203,6 @@ export default function BattleRoomLeaderboard() {
     loadLeaderboard();
     const enableFallback = (socketError) => {
       if (!active) return;
-      setLiveStatus("Live updates unavailable; refreshing periodically.");
       if (!fallbackInterval) {
         fallbackInterval = setInterval(() => {
           if (document.visibilityState === "visible") loadLeaderboard();
@@ -220,24 +223,9 @@ export default function BattleRoomLeaderboard() {
         setLeaderboard(data.leaderboard || []);
         setIsCreator(data.isCreator);
         writeLeaderboardCache(roomCode, userId, data);
-        setLiveStatus("Live updates connected");
         setError("");
         hasLoadedDataRef.current = true;
-        if (
-          data.isCreator &&
-          data.room?.status === "CLOSED" &&
-          loadedDeliveryRoomRef.current !== roomCode
-        ) {
-          getRoomResultDelivery(roomCode)
-            .then((delivery) => {
-              if (!active) return;
-              setResultDelivery(delivery);
-              loadedDeliveryRoomRef.current = roomCode;
-            })
-            .catch((deliveryError) => {
-              if (active) setError(deliveryError.message || "Could not load certificate delivery status.");
-            });
-        }
+        if (data.room?.status !== "CLOSED") setResultDelivery(null);
       },
       onError: enableFallback,
     });
@@ -254,6 +242,31 @@ export default function BattleRoomLeaderboard() {
     };
   }, [navigate, roomCode, refreshVersion, userId]);
 
+  useEffect(() => {
+    if (!isCreator || room?.status !== "CLOSED") return undefined;
+    let active = true;
+    const refreshDelivery = async () => {
+      try {
+        const delivery = await getRoomResultDelivery(roomCode);
+        if (!active) return;
+        setResultDelivery(delivery);
+        setDeliveryError("");
+      } catch (deliveryLoadError) {
+        if (active) {
+          setDeliveryError(
+            deliveryLoadError.message || "Could not load result delivery status.",
+          );
+        }
+      }
+    };
+    refreshDelivery();
+    const interval = window.setInterval(refreshDelivery, 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [isCreator, room?.status, roomCode]);
+
   const handleCloseRoom = async () => {
     if (
       !window.confirm(
@@ -263,6 +276,7 @@ export default function BattleRoomLeaderboard() {
       return;
     setClosing(true);
     setError("");
+    setDeliveryError("");
     setSuccessMessage("");
     try {
       const data = await closeRoom(roomCode);
@@ -278,6 +292,7 @@ export default function BattleRoomLeaderboard() {
   const handleRetryDelivery = async () => {
     setRetryingDelivery(true);
     setError("");
+    setDeliveryError("");
     setSuccessMessage("");
     try {
       const data = await retryRoomResultDelivery(roomCode);
@@ -346,29 +361,20 @@ export default function BattleRoomLeaderboard() {
           >
             Battle Room Leaderboard
           </h1>
-          <p
-            style={{
-              color: "var(--text-muted)",
-              fontSize: 13,
-              fontFamily: "var(--font-ui)",
-              margin: 0,
-            }}
-          >
-            Room Key:{" "}
-            <span
+            <div
               style={{
-                color: "var(--color-warning)",
-                fontWeight: 700,
-                letterSpacing: 3,
-                fontFamily: "var(--font-code)",
+                color: "var(--text-muted)",
+                fontSize: 13,
+                fontFamily: "var(--font-ui)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 12,
               }}
             >
-              {roomCode}
-            </span>
             {room && room.status ? (
               <span
                 style={{
-                  marginLeft: 12,
                   color:
                     room.status === "ACTIVE"
                       ? "var(--color-success)"
@@ -385,7 +391,6 @@ export default function BattleRoomLeaderboard() {
             {room && room.participantCount > 0 ? (
               <span
                 style={{
-                  marginLeft: 12,
                   color: "var(--text-muted)",
                   display: "inline-flex",
                   alignItems: "center",
@@ -399,7 +404,6 @@ export default function BattleRoomLeaderboard() {
             {room && room.timeLimit ? (
               <span
                 style={{
-                  marginLeft: 12,
                   color: "var(--text-muted)",
                   display: "inline-flex",
                   alignItems: "center",
@@ -420,16 +424,6 @@ export default function BattleRoomLeaderboard() {
                   : `${room.timeLimit} ${room.timeLimitUnit || "minutes"}`}
               </span>
             ) : null}
-          </p>
-          <div
-            role="status"
-            style={{
-              color: liveStatus === "Live updates connected" ? "var(--color-success)" : "var(--text-muted)",
-              fontSize: 11,
-              marginTop: 6,
-            }}
-          >
-            <span aria-hidden="true">● </span>{liveStatus}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -486,10 +480,15 @@ export default function BattleRoomLeaderboard() {
                 >
                   Certificate emails:{" "}
                   {resultDelivery.counts?.SENT || 0} sent,{" "}
-                  {resultDelivery.counts?.FAILED || 0} failed.
+                  {resultDelivery.counts?.FAILED || 0} failed. Creator Excel:{" "}
+                  {String(resultDelivery.creatorReport?.status || "PENDING").toLowerCase()}.
                 </span>
               ) : null}
-              {resultDelivery?.counts?.FAILED > 0 ? (
+              {(resultDelivery?.counts?.FAILED > 0 ||
+                resultDelivery?.counts?.PENDING > 0) ||
+              ["FAILED", "PENDING"].includes(
+                resultDelivery?.creatorReport?.status,
+              ) ? (
                 <button
                   onClick={handleRetryDelivery}
                   disabled={retryingDelivery}
@@ -501,11 +500,16 @@ export default function BattleRoomLeaderboard() {
                   }}
                 >
                   <RefreshCw size={13} />
-                  {retryingDelivery ? "Retrying..." : "Retry failed certificate emails"}
+                  {retryingDelivery ? "Retrying..." : "Retry failed result emails"}
                 </button>
               ) : null}
             </>
           ) : null}
+          {deliveryError && (
+            <span role="alert" style={{ color: "var(--color-danger)", fontSize: 12 }}>
+              {deliveryError}
+            </span>
+          )}
           <button
             onClick={() => {
               if (
@@ -628,9 +632,7 @@ export default function BattleRoomLeaderboard() {
               }
               .leaderboard-grid-row > div:nth-child(3)::before,
               .leaderboard-grid-row > div:nth-child(4)::before,
-              .leaderboard-grid-row > div:nth-child(5)::before,
-              .leaderboard-grid-row > div:nth-child(6)::before,
-              .leaderboard-grid-row > div:nth-child(7)::before {
+              .leaderboard-grid-row > div:nth-child(5)::before {
                 display: block;
                 margin-bottom: 5px;
                 color: var(--text-muted);
@@ -641,14 +643,7 @@ export default function BattleRoomLeaderboard() {
               }
               .leaderboard-grid-row > div:nth-child(3)::before { content: "Score"; }
               .leaderboard-grid-row > div:nth-child(4)::before { content: "Solved"; }
-              .leaderboard-grid-row > div:nth-child(5)::before { content: "Test cases"; }
-              .leaderboard-grid-row > div:nth-child(6)::before { content: "Status"; }
-              .leaderboard-grid-row > div:nth-child(7) {
-                grid-column: 1 / -1;
-              }
-              .leaderboard-grid-row > div:nth-child(7)::before {
-                content: "Attempts by question";
-              }
+              .leaderboard-grid-row > div:nth-child(5)::before { content: "Run clicks"; }
             }
           `}</style>
           <div
@@ -683,9 +678,8 @@ export default function BattleRoomLeaderboard() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns:
-                "60px minmax(240px, 1.4fr) 90px 90px 110px 110px minmax(240px, 1.5fr)",
-              minWidth: 1050,
+              gridTemplateColumns: "60px minmax(180px, 1fr) 100px 100px 120px",
+              minWidth: 700,
               gap: 12,
               padding: "8px 16px",
               borderBottom: "1px solid var(--border-color)",
@@ -698,12 +692,10 @@ export default function BattleRoomLeaderboard() {
             }}
           >
             <div style={{ textAlign: "center" }}>Rank</div>
-            <div>Team / participant</div>
+            <div>Nickname</div>
             <div style={{ textAlign: "right" }}>Score</div>
             <div style={{ textAlign: "center" }}>Solved</div>
-            <div style={{ textAlign: "center" }}>Test cases</div>
-            <div style={{ textAlign: "center" }}>Status</div>
-            <div>Attempts by question</div>
+            <div style={{ textAlign: "center" }}>Run clicks</div>
           </div>
 
           {leaderboard.length === 0 ? (
@@ -725,9 +717,8 @@ export default function BattleRoomLeaderboard() {
                 className="leaderboard-grid-row"
                 style={{
                   display: "grid",
-                  gridTemplateColumns:
-                    "60px minmax(240px, 1.4fr) 90px 90px 110px 110px minmax(240px, 1.5fr)",
-                  minWidth: 1050,
+                  gridTemplateColumns: "60px minmax(180px, 1fr) 100px 100px 120px",
+                  minWidth: 700,
                   gap: 12,
                   padding: "10px 16px",
                   borderBottom: "1px solid var(--border-color)",
@@ -766,62 +757,7 @@ export default function BattleRoomLeaderboard() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {row.teamName || row.name}
-                  {row.isCurrentUser && (
-                    <span
-                      style={{
-                        color: "var(--text-faint)",
-                        fontSize: 10,
-                        marginLeft: 6,
-                      }}
-                    >
-                      (you)
-                    </span>
-                  )}
-                  {row.teamName && row.name && (
-                    <div
-                      style={{
-                        color: "var(--text-muted)",
-                        fontSize: 10,
-                        fontWeight: 400,
-                        whiteSpace: "normal",
-                        marginTop: 4,
-                      }}
-                    >
-                      Lead: {row.name}
-                    </div>
-                  )}
-                  {row.teammateNames?.length > 0 && (
-                    <div
-                      style={{
-                        color: "var(--text-muted)",
-                        fontSize: 10,
-                        fontWeight: 400,
-                        whiteSpace: "normal",
-                        marginTop: 4,
-                      }}
-                    >
-                      Teammates: {row.teammateNames.join(", ")}
-                    </div>
-                  )}
-                  {isCreator && (
-                    <div
-                      style={{
-                        marginTop: 4,
-                        color: "var(--text-muted)",
-                        fontSize: 10,
-                        fontWeight: 400,
-                        whiteSpace: "normal",
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {row.participantEmail || "Email unavailable"}
-                      {row.organization ? ` · ${row.organization}` : ""}
-                      {row.joinedAt
-                        ? ` · Joined ${new Date(row.joinedAt).toLocaleString()}`
-                        : ""}
-                    </div>
-                  )}
+                  {row.name}
                 </div>
                 <div
                   style={{
@@ -838,49 +774,7 @@ export default function BattleRoomLeaderboard() {
                   {row.solvedCount || 0}/{room?.questionCount || row.totalQuestions}
                 </div>
                 <div style={{ color: "var(--text-muted)", textAlign: "center" }}>
-                  {row.totalPassed || 0}/{row.totalTestCases || 0}
-                </div>
-                <div style={{ textAlign: "center" }}>
-                  <span
-                    style={{
-                      display: "inline-block",
-                      padding: "4px 7px",
-                      borderRadius: 999,
-                      background:
-                        row.status === "COMPLETED"
-                          ? "rgba(34, 197, 94, 0.12)"
-                          : row.status === "DISQUALIFIED"
-                            ? "rgba(218, 54, 51, 0.12)"
-                            : "var(--bg-card)",
-                      color:
-                        row.status === "COMPLETED"
-                          ? "var(--color-success)"
-                          : row.status === "DISQUALIFIED"
-                            ? "var(--color-danger)"
-                            : "var(--text-muted)",
-                      fontSize: 10,
-                    }}
-                  >
-                    {String(row.status || "PENDING").replace(/_/g, " ")}
-                  </span>
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {(row.attemptsByQuestion || []).map((attempt, index) => (
-                    <span
-                      key={attempt.questionId}
-                      title={`${attempt.questionTitle}: ${attempt.attempts} attempt(s)`}
-                      style={{
-                        color: "var(--text-secondary)",
-                        background: "var(--bg-card)",
-                        border: "1px solid var(--border-color)",
-                        borderRadius: 6,
-                        padding: "4px 7px",
-                        fontSize: 10,
-                      }}
-                    >
-                      Q{index + 1}: {attempt.attempts}
-                    </span>
-                  ))}
+                  {row.totalRunAttempts || 0}
                 </div>
               </div>
             ))

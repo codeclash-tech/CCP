@@ -271,6 +271,17 @@ const battleRoomSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    creatorReportEmail: {
+      status: {
+        type: String,
+        enum: ["PENDING", "SENDING", "SENT", "FAILED"],
+        default: "PENDING",
+      },
+      attempts: { type: Number, default: 0 },
+      attemptedAt: { type: Date, default: null },
+      sentAt: { type: Date, default: null },
+      error: { type: String, default: "" },
+    },
     closedAt: {
       type: Date,
       default: null,

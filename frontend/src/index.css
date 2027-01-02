@@ -1863,8 +1863,8 @@ canvas {
   }
 
   .role-navigation-caption {
-    margin-right: 4px;
-    margin-left: 4px;
+    margin-right: 0;
+    margin-left: 0;
   }
 
   .role-navigation-links a,

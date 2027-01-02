@@ -12,7 +12,7 @@ import {
 } from "../src/controllers/battleRoomCertificateController.js";
 import battleRoomRoutes from "../src/routes/battleRoomRoutes.js";
 
-test("certificate library returns only the authenticated user's completed certificate metadata", async () => {
+test("certificate library returns every completed participant's certificate metadata", async () => {
   const originalFind = BattleRoomSubmission.find;
   const originalRoomFind = BattleRoom.find;
   const completedAt = new Date("2026-10-19T12:00:00.000Z");
@@ -113,6 +113,28 @@ test("certificate library returns only the authenticated user's completed certif
       certificates: [
         {
           certificateId: "BR-507F1F77BCF86CD799439011",
+          roomCode: "ROOM-123",
+          roomTitle: "Secure Assessment",
+          rank: 2,
+          totalParticipants: 8,
+          totalScore: 85,
+          completedAt,
+          downloadPath: "/battle-rooms/ROOM-123/certificate",
+          deletePath: "/battle-rooms/ROOM-123/certificate",
+        },
+        {
+          certificateId: "BR-PARTIAL-RESULT",
+          roomCode: "ROOM-123",
+          roomTitle: "Secure Assessment",
+          rank: 2,
+          totalParticipants: 8,
+          totalScore: 85,
+          completedAt,
+          downloadPath: "/battle-rooms/ROOM-123/certificate",
+          deletePath: "/battle-rooms/ROOM-123/certificate",
+        },
+        {
+          certificateId: "BR-ZERO-PASS-RESULT",
           roomCode: "ROOM-123",
           roomTitle: "Secure Assessment",
           rank: 2,

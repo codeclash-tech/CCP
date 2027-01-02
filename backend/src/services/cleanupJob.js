@@ -2,7 +2,9 @@ import cron from "node-cron";
 import Organization from "../models/Organization.js";
 import BattleRoom from "../models/BattleRoom.js";
 import BattleRoomSubmission from "../models/BattleRoomSubmission.js";
+import AssessmentIntegritySession from "../models/AssessmentIntegritySession.js";
 import LearningModule from "../models/LearningModule.js";
+import Nonce from "../models/Nonce.js";
 import User from "../models/User.js";
 import WeeklyCycle from "../models/WeeklyCycle.js";
 import {
@@ -11,7 +13,10 @@ import {
   ensureCurrentGlobalCycle,
   startWeeklyVerificationWorker,
 } from "./weeklyAssessmentService.js";
-import { closeBattleRoomAndNotify } from "./battleRoomClosureService.js";
+import {
+  closeBattleRoomAndNotify,
+  retryPendingBattleRoomCreatorReports,
+} from "./battleRoomClosureService.js";
 import { startBattleRoomVerificationWorker } from "./battleRoomVerificationService.js";
 import { retryPendingCompletionEmails } from "./completionNotificationService.js";
 
@@ -24,6 +29,11 @@ export function startCleanupJobs() {
       await retryPendingCompletionEmails();
     } catch (error) {
       console.error("[CleanupJob] Completion email retry failed:", error.message);
+    }
+    try {
+      await retryPendingBattleRoomCreatorReports();
+    } catch (error) {
+      console.error("[CleanupJob] Battle room report email retry failed:", error.message);
     }
   });
 
@@ -80,49 +90,75 @@ export function startCleanupJobs() {
     }
   });
 
-  // Keep completed rooms available briefly for result and certificate downloads.
+  // Purge closed rooms only after every certificate and the creator report are delivered.
   cron.schedule("*/10 * * * * *", async () => {
     try {
-      const cutoff = new Date(Date.now() - 5 * 60 * 1000);
-      const expiredRoomFilter = {
-        $and: [
-          { status: "CLOSED", isDeleted: false },
-          {
-            $or: [
-              { closedAt: { $lte: cutoff } },
-              {
-                closedAt: null,
-                resultEmailsCompletedAt: { $lte: cutoff },
-              },
-              {
-                closedAt: null,
-                resultEmailsCompletedAt: null,
-                updatedAt: { $lte: cutoff },
-              },
-            ],
-          },
-        ],
-      };
-      const expiredRooms = await BattleRoom.find(expiredRoomFilter)
-        .select("createdBy")
+      const expiredRooms = await BattleRoom.find({
+        status: "CLOSED",
+        "creatorReportEmail.status": "SENT",
+      })
+        .select("_id createdBy isDeleted")
+        .limit(100)
         .lean();
       if (expiredRooms.length === 0) return;
 
-      const creatorIds = [
-        ...new Set(expiredRooms.map((room) => String(room.createdBy))),
-      ];
-      await User.updateMany(
-        {
-          _id: { $in: creatorIds },
-          role: "USER",
-          firstBattleCreatedAt: null,
-        },
-        { $set: { firstBattleCreatedAt: new Date() } },
-      );
-      const result = await BattleRoom.deleteMany(expiredRoomFilter);
-      if (result.deletedCount > 0) {
+      let deletedCount = 0;
+      for (const room of expiredRooms) {
+        const pendingCertificate = await BattleRoomSubmission.exists({
+          roomId: room._id,
+          "certificateSnapshot.completedAt": { $ne: null },
+          "certificateEmail.status": { $ne: "SENT" },
+        });
+        if (pendingCertificate) continue;
+
+        const roomToPurge = room.isDeleted
+          ? room
+          : await BattleRoom.findOneAndUpdate(
+              {
+                _id: room._id,
+                status: "CLOSED",
+                isDeleted: false,
+                "creatorReportEmail.status": "SENT",
+              },
+              { $set: { isDeleted: true, deletedAt: new Date() } },
+              { new: true },
+            )
+                .select("_id createdBy")
+                .lean();
+        if (!roomToPurge) continue;
+
+        await Promise.all([
+          BattleRoomSubmission.deleteMany({ roomId: room._id }),
+          AssessmentIntegritySession.deleteMany({
+            assessmentType: "BATTLE_ROOM",
+            assessmentId: room._id,
+          }),
+          Nonce.deleteMany({
+            action: "SUBMIT",
+            resourceId: { $regex: `^${String(room._id)}:` },
+          }),
+        ]);
+        const deletion = await BattleRoom.deleteOne({
+          _id: room._id,
+          status: "CLOSED",
+          isDeleted: true,
+          "creatorReportEmail.status": "SENT",
+        });
+        if (deletion.deletedCount !== 1) continue;
+        await User.updateOne(
+          {
+            _id: room.createdBy,
+            role: "USER",
+            firstBattleCreatedAt: null,
+          },
+          { $set: { firstBattleCreatedAt: new Date() } },
+        );
+        deletedCount += 1;
+      }
+
+      if (deletedCount > 0) {
         console.log(
-          `[CleanupJob] Deleted ${result.deletedCount} battle room(s) closed for at least 5 minutes.`,
+          `[CleanupJob] Purged ${deletedCount} battle room(s) after result delivery.`,
         );
       }
     } catch (error) {

@@ -4,7 +4,7 @@ import BattleRoom from "../src/models/BattleRoom.js";
 import BattleRoomSubmission from "../src/models/BattleRoomSubmission.js";
 import { getBattleRoomLeaderboard } from "../src/services/battleRoomLeaderboardService.js";
 
-test("leaderboard includes nicknames, roster, solved count and combined per-question attempts", async () => {
+test("leaderboard counts Run clicks across questions, excluding submit attempts", async () => {
   const originalFindOne = BattleRoom.findOne;
   const originalExists = BattleRoomSubmission.exists;
   const originalFind = BattleRoomSubmission.find;
@@ -60,23 +60,20 @@ test("leaderboard includes nicknames, roster, solved count and combined per-ques
   try {
     const data = await getBattleRoomLeaderboard("abc123", "participant-id");
     assert.equal(data.leaderboard[0].name, "Code nickname");
-    assert.equal(data.leaderboard[0].teamName, "Team Alpha");
-    assert.deepEqual(data.leaderboard[0].teammateNames, ["Teammate"]);
+    assert.equal("teamName" in data.leaderboard[0], false);
+    assert.equal("teammateNames" in data.leaderboard[0], false);
     assert.equal("participantEmail" in data.leaderboard[0], false);
     assert.equal(data.leaderboard[0].solvedCount, 1);
+    assert.equal(data.leaderboard[0].totalRunAttempts, 3);
     assert.deepEqual(
       data.leaderboard[0].attemptsByQuestion.map(({ attempts }) => attempts),
-      [3, 1],
+      [3, 0],
     );
     assert.equal(data.leaderboard[0].isCurrentUser, true);
 
     const creatorData = await getBattleRoomLeaderboard("abc123", "creator-id");
-    assert.equal(creatorData.leaderboard[0].participantEmail, "candidate@example.com");
-    assert.equal(creatorData.leaderboard[0].organization, "Cogniclash Academy");
-    assert.equal(
-      creatorData.leaderboard[0].joinedAt.toISOString(),
-      "2026-04-01T10:00:00.000Z",
-    );
+    assert.equal(creatorData.leaderboard[0].name, "Code nickname");
+    assert.equal("participantEmail" in creatorData.leaderboard[0], false);
   } finally {
     BattleRoom.findOne = originalFindOne;
     BattleRoomSubmission.exists = originalExists;

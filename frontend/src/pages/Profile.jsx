@@ -302,9 +302,12 @@ export default function Profile() {
           margin: 0;
           font-size: 15px;
           font-weight: 700;
+          line-height: 1.25;
         }
 
         .profile-card-title svg {
+          display: block;
+          flex: 0 0 16px;
           color: var(--accent-blue-bright, #38bdf8);
         }
 

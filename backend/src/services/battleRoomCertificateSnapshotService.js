@@ -29,6 +29,9 @@ export async function refreshBattleRoomCertificateSnapshots(room) {
       getRoomRank(rankedSubmissions, index),
     ]),
   );
+  const completedParticipants = submissions.filter(
+    (submission) => submission.status === "COMPLETED",
+  );
 
   for (const submission of submissions) {
     if (submission.status !== "COMPLETED") continue;
@@ -40,7 +43,7 @@ export async function refreshBattleRoomCertificateSnapshots(room) {
           roomCode: room.roomCode,
           roomTitle: room.title,
           rank: rankedById.get(String(submission._id)) || null,
-          totalParticipants: rankedSubmissions.length,
+          totalParticipants: completedParticipants.length,
           totalTestCases,
           teammateNames: submission.teammateNames || [],
           completedAt: submission.submittedAt,

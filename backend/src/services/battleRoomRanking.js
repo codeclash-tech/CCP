@@ -10,6 +10,13 @@ export function getRoomSubmissionTime(submission) {
   );
 }
 
+export function getRoomRunAttempts(submission) {
+  return (submission.questionResults || []).reduce(
+    (total, question) => total + (Number(question.runAttempts) || 0),
+    0,
+  );
+}
+
 export function getRoomExecutionTime(submission) {
   return (submission.questionResults || []).reduce(
     (total, question) => total + (Number(question.executionTime) || 0),
@@ -27,11 +34,7 @@ export function getRoomMemoryUsed(submission) {
 export function compareRoomRankMetrics(a, b) {
   return (
     (Number(b.totalScore) || 0) - (Number(a.totalScore) || 0) ||
-    (Number(b.totalPassed) || 0) - (Number(a.totalPassed) || 0) ||
-    (Number(a.totalFailed) || 0) - (Number(b.totalFailed) || 0) ||
-    getRoomExecutionTime(a) - getRoomExecutionTime(b) ||
-    getRoomMemoryUsed(a) - getRoomMemoryUsed(b) ||
-    getRoomSubmissionTime(a) - getRoomSubmissionTime(b)
+    getRoomRunAttempts(a) - getRoomRunAttempts(b)
   );
 }
 

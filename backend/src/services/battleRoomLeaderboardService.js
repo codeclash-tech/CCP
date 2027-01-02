@@ -29,7 +29,7 @@ export async function getBattleRoomLeaderboard(roomCode, userId) {
   }
 
   const submissions = await BattleRoomSubmission.find({ roomId: room._id })
-    .populate("userId", "name organization")
+    .populate("userId", "name")
     .lean();
   sortRoomSubmissions(submissions);
   const totalTestCases = countRoomTestCases(room.questions);
@@ -39,8 +39,6 @@ export async function getBattleRoomLeaderboard(roomCode, userId) {
       rank: getRoomRank(submissions, index),
       userId: user._id || submission.userId,
       name: submission.participantName || user.name || "Participant",
-      teamName: submission.teamName || "",
-      teammateNames: submission.teammateNames || [],
       totalScore: Number(submission.totalScore) || 0,
       solvedCount: (submission.questionResults || []).filter(
         (result) => result.status === "ACCEPTED",
@@ -51,14 +49,10 @@ export async function getBattleRoomLeaderboard(roomCode, userId) {
       totalTestCases,
       status: submission.status,
       submittedAt: submission.submittedAt,
-      ...(isCreator
-        ? {
-            participantEmail: submission.participantEmail || "",
-            organization:
-              submission.participantOrganization || user.organization || "",
-            joinedAt: submission.createdAt || submission.startTime || null,
-          }
-        : {}),
+      totalRunAttempts: (submission.questionResults || []).reduce(
+        (total, result) => total + (Number(result.runAttempts) || 0),
+        0,
+      ),
       attemptsByQuestion: room.questions.map((question) => {
         const result = (submission.questionResults || []).find(
           (entry) => String(entry.questionId) === String(question._id),
@@ -68,7 +62,7 @@ export async function getBattleRoomLeaderboard(roomCode, userId) {
         return {
           questionId: String(question._id),
           questionTitle: question.title,
-          attempts: Math.max(runAttempts, submitAttempts),
+          attempts: runAttempts,
           runAttempts,
           submitAttempts,
         };

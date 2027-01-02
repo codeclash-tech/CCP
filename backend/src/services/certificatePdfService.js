@@ -183,7 +183,7 @@ function drawCertificate(document, input) {
           ? "DAILY CHALLENGE COMPLETION"
           : learningModule
             ? "LEARNING MODULE COMPLETION"
-            : "DAILY CHALLENGE PARTICIPATION",
+              : "BATTLE ROOM PARTICIPATION",
       0,
       376.5,
       { align: "center", width, lineBreak: false },
@@ -205,7 +205,7 @@ function drawCertificate(document, input) {
   document.fillColor("#64748b").font("Helvetica").fontSize(7.5)
     .text("DATE OF COMPLETION", 135, 489.75, { lineBreak: false });
 
-  document.fillColor("#0f172a").font("Times-Italic").fontSize(17.25)
+  document.fillColor("#0f172a").font("Times-Italic").fontSize(14.5)
     .text("COGNICLASH Team", 637.5, 453.75, {
       align: "right",
       width: 127.5,

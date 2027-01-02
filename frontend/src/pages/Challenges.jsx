@@ -14,12 +14,18 @@ import {
   ArrowRight,
   Timer,
   Users,
+  X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
-import { getDiscoverableRooms } from "../services/battleRoomService";
+import {
+  getDiscoverableRooms,
+  getRoomJoinInfo,
+  joinRoom,
+} from "../services/battleRoomService";
 import PageSkeleton from "../components/layout/PageSkeleton";
 import { isDesktopRuntime } from "../utils/desktopDownload";
+import { isMobileDevice } from "../utils/device";
 import {
   challengeTypeLabel,
   savedChallengeIds,
@@ -31,17 +37,10 @@ function formatDeadline(value) {
   if (!value) return null;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return null;
-  const now = new Date();
-  const sameDay = date.toDateString() === now.toDateString();
-  return sameDay
-    ? date.toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : date.toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+  return date.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 }
 
 function getRoomStatus(room, now = Date.now()) {
@@ -61,11 +60,31 @@ function getRoomSchedule(room) {
   const end = room.endDate || room.endTime;
   const startMs = start ? new Date(start).getTime() : NaN;
   if (Number.isFinite(startMs) && startMs > Date.now()) {
-    return `Starts ${formatDeadline(start)}`;
+    return `Starts ${formatRoomDate(start, room.timezone)}`;
   }
-  const formattedEnd = formatDeadline(end);
+  const formattedEnd = formatRoomDate(end, room.timezone);
   return formattedEnd ? `Ends ${formattedEnd}` : "Open now";
 }
+
+function formatRoomDate(value, timezone) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const options = {
+    dateStyle: "medium",
+    timeStyle: "short",
+  };
+  if (timezone) options.timeZone = timezone;
+  return date.toLocaleString("en-IN", options);
+}
+
+const proctoringMethods = [
+  ["fullscreen", "Fullscreen"],
+  ["tabSwitch", "Tab switching"],
+  ["windowBlur", "Window focus"],
+  ["copyPaste", "Copy and paste"],
+  ["devTools", "Developer tools shortcuts"],
+];
 
 export function PremiumChallengeCard({
   assessment,
@@ -137,6 +156,16 @@ export default function Challenges() {
   const [daily, setDaily] = useState(null);
   const [strictAssessments, setStrictAssessments] = useState([]);
   const [battleRooms, setBattleRooms] = useState([]);
+  const [currentTime, setCurrentTime] = useState(Date.now());
+  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [joinRoomDetails, setJoinRoomDetails] = useState(null);
+  const [joinRoomLoading, setJoinRoomLoading] = useState(false);
+  const [joinNickname, setJoinNickname] = useState("");
+  const [joinTeamName, setJoinTeamName] = useState("");
+  const [joinTeamSize, setJoinTeamSize] = useState(1);
+  const [joinTeammateNames, setJoinTeammateNames] = useState([]);
+  const [joinError, setJoinError] = useState("");
+  const [joining, setJoining] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [battleRoomsError, setBattleRoomsError] = useState("");
@@ -183,11 +212,114 @@ export default function Challenges() {
   useEffect(() => {
     load();
     const interval = window.setInterval(() => load(true), 30_000);
-    return () => window.clearInterval(interval);
+    const clock = window.setInterval(() => setCurrentTime(Date.now()), 5_000);
+    return () => {
+      window.clearInterval(interval);
+      window.clearInterval(clock);
+    };
   }, [load]);
+
+  useEffect(() => {
+    if (!selectedRoom) return undefined;
+    let active = true;
+    setJoinRoomDetails(null);
+    setJoinRoomLoading(true);
+    setJoinError("");
+    getRoomJoinInfo(selectedRoom.roomCode)
+      .then(({ room }) => {
+        if (active) setJoinRoomDetails(room);
+      })
+      .catch((loadError) => {
+        if (active) {
+          setJoinError(loadError.message || "Could not load challenge details.");
+        }
+      })
+      .finally(() => {
+        if (active) setJoinRoomLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedRoom]);
+
+  useEffect(() => {
+    if (!selectedRoom) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape" && !joining) setSelectedRoom(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [joining, selectedRoom]);
+
+  const visibleBattleRooms = useMemo(
+    () =>
+      battleRooms.filter((room) => {
+        const end = room.endDate || room.endTime;
+        const endMs = end ? new Date(end).getTime() : NaN;
+        return (
+          room.status !== "CLOSED" &&
+          (!Number.isFinite(endMs) || endMs > currentTime)
+        );
+      }),
+    [battleRooms, currentTime],
+  );
 
   const toggleSave = (id) => {
     setSavedIds(toggleSavedChallenge(userKey, id, savedIds));
+  };
+
+  const openJoinModal = (room) => {
+    setSelectedRoom(room);
+    setJoinNickname("");
+    setJoinTeamName("");
+    setJoinTeamSize(1);
+    setJoinTeammateNames([]);
+    setJoinError("");
+  };
+
+  const closeJoinModal = () => {
+    if (!joining) setSelectedRoom(null);
+  };
+
+  const handleJoinChallenge = async (event) => {
+    event.preventDefault();
+    if (isMobileDevice()) {
+      setJoinError("Challenges can only be joined from a desktop or PC.");
+      return;
+    }
+    if (!joinRoomDetails) {
+      setJoinError("Challenge details are not ready yet.");
+      return;
+    }
+    const teammateCount = joinTeamSize - 1;
+    if (
+      !joinNickname.trim() ||
+      (joinRoomDetails.teamCapacity > 1 && !joinTeamName.trim()) ||
+      joinTeammateNames.length !== teammateCount ||
+      joinTeammateNames.some((name) => !name.trim())
+    ) {
+      setJoinError(
+        joinRoomDetails.teamCapacity > 1
+          ? "Enter a nickname, team name, and a name for each teammate."
+          : "Enter your nickname to continue.",
+      );
+      return;
+    }
+    setJoining(true);
+    setJoinError("");
+    try {
+      const roomCode = joinRoomDetails.roomCode.toUpperCase();
+      await joinRoom(roomCode, {
+        nickname: joinNickname.trim(),
+        teamName: joinTeamName.trim(),
+        teammateNames: joinTeammateNames.map((name) => name.trim()),
+      });
+      navigate(`/battle-room/${roomCode}/challenge`);
+    } catch (joinError) {
+      setJoinError(joinError.message || "Could not join this challenge.");
+    } finally {
+      setJoining(false);
+    }
   };
 
   const orderedAssessments = useMemo(() => {
@@ -277,11 +409,11 @@ export default function Challenges() {
             </p>
           )}
 
-          {battleRooms.length > 0 && (
+          {visibleBattleRooms.length > 0 && (
             <section className="challenges-battles">
               <h2>Organisation battles</h2>
               <div className="challenges-battle-grid">
-                {battleRooms.map((room) => {
+                {visibleBattleRooms.map((room) => {
                   const status = getRoomStatus(room);
                   return (
                     <article
@@ -322,11 +454,7 @@ export default function Challenges() {
                         <button
                           type="button"
                           className="cc-card-enter"
-                          onClick={() =>
-                            navigate("/battle-room", {
-                              state: { joinRoomCode: room.roomCode },
-                            })
-                          }
+                          onClick={() => openJoinModal(room)}
                         >
                           Join challenge
                           <ArrowRight size={14} aria-hidden="true" />
@@ -363,7 +491,7 @@ export default function Challenges() {
           )}
 
           {!daily &&
-            battleRooms.length === 0 &&
+            visibleBattleRooms.length === 0 &&
             orderedAssessments.length === 0 &&
             !battleRoomsError &&
             !error && (
@@ -372,6 +500,167 @@ export default function Challenges() {
               </p>
             )}
         </>
+      )}
+      {selectedRoom && (
+        <div
+          className="challenge-join-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeJoinModal();
+          }}
+        >
+          <section
+            className="challenge-join-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="challenge-join-title"
+          >
+            <header className="challenge-join-header">
+              <div>
+                <p className="challenge-join-eyebrow">JOIN BATTLE</p>
+                <h2 id="challenge-join-title">{selectedRoom.title}</h2>
+              </div>
+              <button
+                type="button"
+                className="challenge-join-close"
+                aria-label="Close join dialog"
+                onClick={closeJoinModal}
+                disabled={joining}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="challenge-join-key">
+              <span>Room key</span>
+              <strong>{joinRoomDetails?.roomCode || selectedRoom.roomCode}</strong>
+            </div>
+
+            {joinRoomLoading ? (
+              <p className="challenge-join-loading" role="status">
+                Loading room and proctoring details…
+              </p>
+            ) : joinRoomDetails ? (
+              <>
+                <section className="challenge-join-proctoring">
+                  <h3>Proctoring for this challenge</h3>
+                  <ul>
+                    {proctoringMethods.map(([key, label]) => {
+                      const enabled = joinRoomDetails.proctoring?.[key] !== false;
+                      return (
+                        <li key={key} className={enabled ? "is-enabled" : "is-disabled"}>
+                          <CheckCircle2 size={15} aria-hidden="true" />
+                          <span>{label}</span>
+                          {!enabled && <small>Off</small>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+                <form className="challenge-join-form" onSubmit={handleJoinChallenge}>
+                  <label>
+                    Nickname
+                    <input
+                      autoFocus
+                      maxLength={60}
+                      value={joinNickname}
+                      onChange={(event) => setJoinNickname(event.target.value)}
+                      placeholder="Name shown on the leaderboard"
+                      required
+                    />
+                  </label>
+                  {joinRoomDetails.teamCapacity > 1 && (
+                    <>
+                      <label>
+                        Team name
+                        <input
+                          maxLength={60}
+                          value={joinTeamName}
+                          onChange={(event) => setJoinTeamName(event.target.value)}
+                          placeholder="Your team name"
+                          required
+                        />
+                      </label>
+                      <label>
+                        Team size
+                        <select
+                          value={joinTeamSize}
+                          onChange={(event) => {
+                            const size = Number(event.target.value);
+                            setJoinTeamSize(size);
+                            setJoinTeammateNames((names) =>
+                              Array.from(
+                                { length: size - 1 },
+                                (_, index) => names[index] || "",
+                              ),
+                            );
+                          }}
+                        >
+                          {Array.from(
+                            { length: joinRoomDetails.teamCapacity },
+                            (_, index) => index + 1,
+                          ).map((size) => (
+                            <option key={size} value={size}>
+                              {size} {size === 1 ? "member" : "members"}
+                            </option>
+                          ))}
+                        </select>
+                        <small>Maximum capacity: {joinRoomDetails.teamCapacity}</small>
+                      </label>
+                      {joinTeammateNames.map((name, index) => (
+                        <label key={index}>
+                          Teammate {index + 1}
+                          <input
+                            maxLength={60}
+                            value={name}
+                            onChange={(event) =>
+                              setJoinTeammateNames((names) =>
+                                names.map((current, nameIndex) =>
+                                  nameIndex === index
+                                    ? event.target.value
+                                    : current,
+                                ),
+                              )
+                            }
+                            placeholder={`Teammate ${index + 1} name`}
+                            required
+                          />
+                        </label>
+                      ))}
+                    </>
+                  )}
+                  {joinError && (
+                    <p className="challenge-join-error" role="alert">
+                      {joinError}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="challenge-join-submit"
+                    disabled={joining || joinRoomLoading}
+                  >
+                    {joining ? "Joining…" : "Start challenge"}
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </form>
+              </>
+            ) : (
+              <>
+                {joinError && (
+                  <p className="challenge-join-error" role="alert">
+                    {joinError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="challenge-join-secondary"
+                  onClick={() => setSelectedRoom({ ...selectedRoom })}
+                >
+                  Try again
+                </button>
+              </>
+            )}
+          </section>
+        </div>
       )}
     </main>
   );

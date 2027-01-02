@@ -49,6 +49,14 @@ function statusColor(status) {
   return "var(--color-warning, #f59e0b)";
 }
 
+function formatRoomEndDate(value, timezone) {
+  const date = value ? new Date(value) : null;
+  if (!date || !Number.isFinite(date.getTime())) return "";
+  const options = { dateStyle: "medium", timeStyle: "short" };
+  if (timezone) options.timeZone = timezone;
+  return date.toLocaleString("en-IN", options);
+}
+
 export default function Organisation() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -60,8 +68,8 @@ export default function Organisation() {
   const [notice, setNotice] = useState("");
   const [deletingCode, setDeletingCode] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     const [licenseResult, roomsResult] = await Promise.allSettled([
       api.get("/weekly-assessments/organization/profile"),
@@ -77,11 +85,13 @@ export default function Organisation() {
         roomsResult.reason?.message || "Could not load your challenges.",
       );
     }
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, []);
 
   useEffect(() => {
     load();
+    const interval = window.setInterval(() => load(true), 30_000);
+    return () => window.clearInterval(interval);
   }, [load]);
 
   const handleDelete = async (room) => {
@@ -116,6 +126,14 @@ export default function Organisation() {
         ),
       )
     : null;
+  const visibleRooms = rooms.filter((room) => {
+    const end = room.endDate || room.endTime;
+    const endMs = end ? new Date(end).getTime() : NaN;
+    return (
+      room.status !== "CLOSED" &&
+      (!Number.isFinite(endMs) || endMs > Date.now())
+    );
+  });
 
   return (
     <main className="organisation-page">
@@ -236,17 +254,20 @@ export default function Organisation() {
               label="Loading hosted challenges"
               rows={2}
             />
-          ) : rooms.length === 0 ? (
+          ) : visibleRooms.length === 0 ? (
             <p className="my-challenges-empty">
               You haven&apos;t hosted any challenges yet. Create your first
               battle to publish it to participants.
             </p>
           ) : (
             <div className="organisation-battle-grid">
-              {rooms.map((room) => {
+              {visibleRooms.map((room) => {
                 const status = roomStatusLabel(room);
                 return (
-                  <article key={room.id || room.roomCode} className="cc-card">
+                  <article
+                    key={room.id || room.roomCode}
+                    className="cc-card organisation-hosted-card"
+                  >
                     <div className="cc-card-head">
                       <span className="cc-card-kind">
                         <KeyRound size={13} aria-hidden="true" />
@@ -266,6 +287,15 @@ export default function Organisation() {
                       {formatDate(room.createdAt)} ·{" "}
                       {room.participantCount || 0} participants
                     </p>
+                    {(room.endDate || room.endTime) && (
+                      <p className="organisation-hosted-end">
+                        Ends{" "}
+                        {formatRoomEndDate(
+                          room.endDate || room.endTime,
+                          room.timezone,
+                        )}
+                      </p>
+                    )}
                     <div className="cc-card-meta">
                       <button
                         type="button"

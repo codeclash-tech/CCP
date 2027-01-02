@@ -149,8 +149,42 @@
 
 .organisation-battle-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+
+.organisation-hosted-card {
+  min-width: 0;
+  gap: 9px;
+  padding: 16px;
+  border-color: var(--border-color);
+  border-radius: 14px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 22%);
+}
+
+.organisation-hosted-card .cc-card-head {
+  justify-content: space-between;
+}
+
+.organisation-hosted-card .cc-card-meta {
+  align-items: center;
+  gap: 8px;
+}
+
+.organisation-hosted-card .cc-card-save {
+  margin-left: 0;
+}
+
+.organisation-hosted-card .cc-card-enter {
+  margin-left: auto;
+}
+
+.organisation-hosted-end {
+  margin: -2px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 @media (max-width: 640px) {

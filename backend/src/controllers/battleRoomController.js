@@ -3282,12 +3282,14 @@ export async function closeRoom(req, res) {
 
     return res.status(200).json({
       message:
-        result.emailFailures > 0
-          ? `Battle Room closed. ${result.emailsSent} certificate emails sent; ${result.emailFailures} failed and will be retried.`
-          : `Battle Room closed. Certificate PDFs emailed to ${result.emailsSent} participants.`,
+        result.emailFailures > 0 || result.creatorReportEmailFailure
+          ? `Battle Room closed. ${result.emailsSent} certificate emails sent; ${result.emailFailures} failed. Creator Excel report: ${result.creatorReportEmailSent ? "sent" : "pending retry"}.`
+          : `Battle Room closed. Certificates and the creator Excel report were emailed successfully.`,
       totalParticipants: result.totalParticipants,
       emailsSent: result.emailsSent,
       emailFailures: result.emailFailures,
+      creatorReportEmailSent: result.creatorReportEmailSent,
+      creatorReportEmailFailure: result.creatorReportEmailFailure,
     });
   } catch (error) {
     console.error("Close battle room error:", error.message);
@@ -3302,7 +3304,7 @@ export async function getRoomResultDelivery(req, res) {
       createdBy: req.userId,
       isActive: true,
       isDeleted: false,
-    }).select("_id status");
+    }).select("_id status creatorReportEmail");
     if (!room) {
       return res.status(404).json({ error: "Battle room not found." });
     }
@@ -3336,6 +3338,13 @@ export async function getRoomResultDelivery(req, res) {
       totalParticipants: participants.length,
       counts,
       participants,
+      creatorReport: {
+        status: room.creatorReportEmail?.status || "PENDING",
+        attempts: room.creatorReportEmail?.attempts || 0,
+        attemptedAt: room.creatorReportEmail?.attemptedAt || null,
+        sentAt: room.creatorReportEmail?.sentAt || null,
+        error: room.creatorReportEmail?.error || "",
+      },
     });
   } catch (error) {
     console.error("Get result delivery status error:", error.message);
@@ -3363,9 +3372,9 @@ export async function retryRoomResultDelivery(req, res) {
     const result = await retryBattleRoomResultDelivery(room._id);
     return res.status(200).json({
       message:
-        result.emailFailures > 0
-          ? "Certificate email retry finished; some messages could not be delivered."
-          : "Certificate email retry finished.",
+        result.emailFailures > 0 || result.creatorReportEmailFailure
+          ? "Result email retry finished; some messages could not be delivered."
+          : "Result email retry finished.",
       ...result,
     });
   } catch (error) {

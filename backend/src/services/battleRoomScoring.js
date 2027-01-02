@@ -41,9 +41,8 @@ export function isBattleRoomSubmissionComplete(submission, totalTestCases) {
   );
 }
 
-export function isBattleRoomCertificateEligible(submission, totalTestCases) {
-  return isBattleRoomSubmissionComplete(submission, totalTestCases) &&
-    Number(submission.totalPassed) > 0;
+export function isBattleRoomCertificateEligible(submission, _totalTestCases) {
+  return submission?.status === "COMPLETED";
 }
 
 export function isBattleRoomRankedEligible(submission, totalTestCases) {
