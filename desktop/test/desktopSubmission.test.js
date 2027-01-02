@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHmac } from "node:crypto";
 import {
+  createLocalResultEnvelope,
   submitDesktopDailyQuestion,
   submitDesktopQuestion,
 } from "../src/main/desktopSubmission.js";
@@ -20,11 +22,26 @@ const request = {
   language: "java",
 };
 
-function response(body, status = 202) {
+const USER_ID = "507f1f77bcf86cd799439099";
+const MASTER_SECRET = "test-signing-secret-that-is-long-enough";
+const USER_KEY = createHmac("sha256", MASTER_SECRET)
+  .update(`local-result-key\u0000${USER_ID}`, "utf8")
+  .digest("hex");
+
+function response(body, status = 201) {
   return {
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
+  };
+}
+
+function fakeEngine(result) {
+  return {
+    execute: async (executionRequest) => {
+      fakeEngine.lastRequest = executionRequest;
+      return result;
+    },
   };
 }
 
@@ -33,78 +50,116 @@ function submissionOptions(fetchImpl, overrides = {}) {
     fetchImpl,
     isPackaged: true,
     request,
+    engine: fakeEngine({
+      results: [
+        { status: "PASSED", executionTime: 10, memoryUsed: 20 },
+        { status: "PASSED", executionTime: 10, memoryUsed: 20 },
+        { status: "PASSED", executionTime: 10, memoryUsed: 20 },
+      ],
+    }),
+    userId: USER_ID,
+    userKeyHex: USER_KEY,
     ...overrides,
   };
 }
 
-test("submits Battle Room source for authoritative server verification", async () => {
+test("runs code locally and submits only an encrypted result envelope for Battle Room", async () => {
   const requests = [];
   const fetchImpl = async (url, options) => {
-    requests.push({ url: String(url), options, body: JSON.parse(options.body) });
+    requests.push({
+      url: String(url),
+      options,
+      body: JSON.parse(options.body),
+    });
     return response({
       submissionId: "507f1f77bcf86cd799439013",
-      status: "PROCESSING",
-      questionResult: { status: "PROCESSING" },
+      status: "ACCEPTED",
+      questionResult: {
+        status: "ACCEPTED",
+        verificationStatus: "VERIFIED",
+        score: 100,
+      },
     });
   };
 
   const result = await submitDesktopQuestion(submissionOptions(fetchImpl));
 
-  assert.equal(result.questionResult.status, "PROCESSING");
+  assert.equal(result.questionResult.status, "ACCEPTED");
+  assert.equal(fakeEngine.lastRequest.code, request.executionCode);
+  assert.equal(fakeEngine.lastRequest.testCases.length, 3);
   assert.equal(requests.length, 1);
   assert.equal(
     new URL(requests[0].url).pathname,
-    "/api/battle-rooms/ABC234/submit",
+    "/api/battle-rooms/ABC234/submit-local",
   );
-  assert.deepEqual(requests[0].body, {
-    questionId: request.questionId,
-    code: request.code,
-    language: "java",
-  });
+  // Only the encrypted payload + source travel to the server, never raw results.
+  assert.equal(typeof requests[0].body.envelope.data, "string");
+  assert.equal(typeof requests[0].body.envelope.tag, "string");
+  assert.equal(typeof requests[0].body.envelope.iv, "string");
+  assert.equal(typeof requests[0].body.mac, "string");
+  assert.equal("results" in requests[0].body, false);
+  assert.equal(requests[0].body.questionId, request.questionId);
+  assert.equal(requests[0].body.language, "java");
   assert.equal(
     requests[0].options.headers.Authorization,
     `Bearer ${request.accessToken}`,
   );
 });
 
-test("submits Daily Challenge source to the authoritative endpoint", async () => {
+test("runs code locally and submits an encrypted envelope for the Daily Challenge", async () => {
   const requests = [];
   const fetchImpl = async (url, options) => {
-    requests.push({ url: String(url), options, body: JSON.parse(options.body) });
+    requests.push({
+      url: String(url),
+      options,
+      body: JSON.parse(options.body),
+    });
     return response({
       submission: {
         submissionId: "507f1f77bcf86cd799439013",
-        status: "PENDING_VERIFICATION",
+        status: "FINALIZED",
       },
     });
   };
 
   const result = await submitDesktopDailyQuestion(
-    submissionOptions(fetchImpl, { request: { ...request, roomCode: undefined } }),
+    submissionOptions(fetchImpl, {
+      request: { ...request, roomCode: undefined },
+    }),
   );
 
-  assert.equal(result.submission.status, "PENDING_VERIFICATION");
+  assert.equal(result.submission.status, "FINALIZED");
   assert.equal(requests.length, 1);
   assert.equal(
     new URL(requests[0].url).pathname,
-    "/api/weekly-assessments/submit",
+    "/api/weekly-assessments/daily-local-submit",
   );
-  assert.deepEqual(requests[0].body, { code: request.code });
-  assert.equal(
-    requests[0].options.headers.Authorization,
-    `Bearer ${request.accessToken}`,
-  );
+  assert.equal(requests[0].body.code, request.code);
+  assert.equal(typeof requests[0].body.mac, "string");
+  assert.equal("results" in requests[0].body, false);
+});
+
+test("produces an envelope whose encrypted payload is bound to the user and source hash", () => {
+  const { envelope, mac } = createLocalResultEnvelope({
+    userId: USER_ID,
+    kind: "BATTLE_ROOM",
+    questionId: "507f1f77bcf86cd799439011",
+    code: "class Main {}",
+    result: { results: [{ status: "PASSED" }] },
+    userKeyHex: USER_KEY,
+  });
+  assert.equal(envelope.version, 1);
+  assert.match(mac, /^[a-f\d]{64}$/);
+  assert.ok(envelope.iv && envelope.tag && envelope.data);
 });
 
 test("includes the backend request ID when submission fails", async () => {
   await assert.rejects(
     submitDesktopQuestion(
-      submissionOptions(
-        async () => ({
-          ...response({ error: "Submission failed." }, 500),
-          headers: { get: () => "submit-request-123" },
-        }),
-      ),
+      submissionOptions(async () => ({
+        ...response({ error: "Submission failed." }, 500),
+        headers: { get: () => "submit-request-123" },
+      })),
     ),
     /HTTP 500, request ID: submit-request-123/,
   );
@@ -144,4 +199,13 @@ test("rejects invalid Battle Room submission metadata before making a request", 
     /valid Battle Room code and question ID/,
   );
   assert.equal(requestCount, 0);
+});
+
+test("rejects when the local execution engine is unavailable", async () => {
+  await assert.rejects(
+    submitDesktopQuestion(
+      submissionOptions(async () => response({}), { engine: undefined }),
+    ),
+    /local execution engine is unavailable/,
+  );
 });

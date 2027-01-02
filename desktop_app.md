@@ -183,23 +183,28 @@ awarding marks.
 
 ### Battle Room Submit
 
-1. The renderer sends source code to the Electron main process through the
-   assessment submission bridge.
-2. The main process validates the request and submits the source to the
-   authenticated Battle Room endpoint.
-3. The backend queues authoritative verification with its server-side engine
-   against all server-held test cases and persists the result.
-4. The candidate receives permitted results; hidden inputs and expected
-   outputs are never sent to the renderer.
+Server-side code execution is removed. Run and Submit both execute code in
+the local engine.
 
-Daily Challenge submissions use the same server-authoritative model. Local
-engine execution is for Run feedback only; client-generated results do not
-determine scores.
+1. The renderer sends source code and the visible test cases to the Electron
+   main process through the assessment submission bridge.
+2. The main process executes the code in the local engine, then builds an
+   AES-256-GCM encrypted + HMAC-SHA256 signed envelope for the finished result.
+   The per-user key is issued at login and stored in OS-level secure storage.
+3. The main process sends only that envelope + source to
+   `POST /api/battle-rooms/:roomCode/submit-local`.
+4. The backend verifies the envelope, scores the per-test statuses against the
+   visible test cases and stores the official result. It never executes code.
+
+Daily Challenge submissions use the same local-only model through
+`POST /api/weekly-assessments/daily-local-submit`. The old server-execution
+endpoints (`/run`, `/submit`, `/desktop-execution`, `/desktop-finalize`) now
+return `410 SERVER_EXECUTION_DISABLED`.
 
 ### Web assessment execution
 
-The browser client continues to use the existing backend execution routes.
-Local desktop execution does not replace or change the web execution path.
+Web browsers without the desktop local engine can no longer run or submit code;
+they receive a clear message directing the participant to the desktop app.
 
 ### Desktop trust and security boundary
 

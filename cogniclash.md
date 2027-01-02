@@ -242,10 +242,10 @@ Certificates are stored server-side and issued only for eligible, finalized resu
 | Area | Base path | Main operations |
 |---|---|---|
 | Auth | `/api/auth` | register/OTP, verify, resend, password login, password reset, refresh, sessions, profile |
-| Battle Rooms | `/api/battle-rooms` | authoring helpers (`generate-signature`, `generate-starter`, `generate-outputs`, `validate`), create/update/start/join/close/reuse/delete, `run`, `submit`, `desktop-execution`, `desktop-finalize`, `end`, leaderboard + public leaderboard, my-result, participants monitor, allowlist, reports (PDF/Excel) |
-| Daily Global Challenge | `/api/weekly-assessments` | current, submit/retry/recoverable, history, organization history, rankings, certificates, organisation profile, admin cycles/roster/questions/finalize/disqualify, admin organisations/candidates |
+| Battle Rooms | `/api/battle-rooms` | authoring helpers (`generate-signature`, `generate-starter`, `generate-outputs`, `validate`), create/update/start/join/close/reuse/delete, `submit-local` (encrypted local result), `run-attempt`, `end`, leaderboard + public leaderboard, my-result, participants monitor, allowlist, reports (PDF/Excel). Legacy `run`/`submit`/`desktop-execution`/`desktop-finalize` return `410 SERVER_EXECUTION_DISABLED` |
+| Daily Global Challenge | `/api/weekly-assessments` | current, `daily-local-submit` (encrypted local result), retry/recoverable, history, organization history, rankings, certificates, organisation profile, admin cycles/roster/questions/finalize/disqualify, admin organisations/candidates |
 | Thrive | `/api/learning` | programs, purchases (+ verify + webhook), dashboard, sessions & tutor messages, topic/module completion, assessment, exercises, certificates; admin programs/modules/topics (order, status, versions, proposals, preview), purchases |
-| Code execution | `/api/execute` | nonce, run (visible cases), submit (all cases, nonce), engine health |
+| Code execution | `/api/execute` | nonce, engine health. Legacy `run`/`submit` return `410 SERVER_EXECUTION_DISABLED` (execution is local-only) |
 | Integrity | `/api/assessment-integrity` | record events, per-assessment risk reports |
 | Leaderboard | `/api/leaderboard` | global user ranks, challenge leaderboard |
 | Platform | `/api/platform` | public stats/partners, creator profile |

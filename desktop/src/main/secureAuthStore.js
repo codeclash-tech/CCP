@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const TOKEN_KEYS = new Set(["accessToken", "refreshToken"]);
+const TOKEN_KEYS = new Set(["accessToken", "refreshToken", "localResultKey"]);
 const MAX_TOKEN_LENGTH = 8_192;
 
 function validateTokens(tokens) {
@@ -43,10 +43,11 @@ export class SecureAuthStore {
       return {
         accessToken: parsed.accessToken || null,
         refreshToken: parsed.refreshToken || null,
+        localResultKey: parsed.localResultKey || null,
       };
     } catch (error) {
       if (error.code === "ENOENT") {
-        return { accessToken: null, refreshToken: null };
+        return { accessToken: null, refreshToken: null, localResultKey: null };
       }
       throw new Error("Unable to read secure desktop credentials.");
     }
@@ -61,9 +62,17 @@ export class SecureAuthStore {
       const current = await this.readTokens();
       const next = {
         accessToken:
-          tokens.accessToken === undefined ? current.accessToken : tokens.accessToken,
+          tokens.accessToken === undefined
+            ? current.accessToken
+            : tokens.accessToken,
         refreshToken:
-          tokens.refreshToken === undefined ? current.refreshToken : tokens.refreshToken,
+          tokens.refreshToken === undefined
+            ? current.refreshToken
+            : tokens.refreshToken,
+        localResultKey:
+          tokens.localResultKey === undefined
+            ? current.localResultKey || null
+            : tokens.localResultKey,
       };
       const encrypted = this.safeStorage.encryptString(JSON.stringify(next));
       const directory = path.dirname(this.filePath);

@@ -349,6 +349,8 @@ async function drainVerifications() {
 }
 
 export function wakeBattleRoomVerificationWorker() {
+  // Server-side verification is disabled (local execution only).
+  return;
   setImmediate(() => {
     drainVerifications().catch((error) => {
       console.error("[BattleRoomVerification] Worker wake failed:", error.message);
@@ -357,6 +359,9 @@ export function wakeBattleRoomVerificationWorker() {
 }
 
 export function startBattleRoomVerificationWorker() {
+  // Server-side verification workers are disabled: execution is local-only and
+  // results are finalized at submit time (submit-local).
+  return;
   if (workerScheduled) return;
   workerScheduled = true;
   cron.schedule("*/5 * * * * *", wakeBattleRoomVerificationWorker);

@@ -14,6 +14,15 @@ import {
 import { normalizeOrganizationProfileName } from "../utils/organizationProfile.js";
 import OrganizationProfile from "../models/OrganizationProfile.js";
 import WeeklyRosterEntry from "../models/WeeklyRosterEntry.js";
+import { issueLocalResultKey } from "../services/localResultEnvelope.js";
+
+function localResultKeyFor(userId) {
+  try {
+    return issueLocalResultKey(String(userId));
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Password-based authentication controller with email-verified registration.
@@ -120,6 +129,7 @@ export async function loginWithPasswordHandler(req, res) {
       token: loginToken,
       refreshToken: session.refreshToken,
       sessionId: session._id,
+      localResultKey: localResultKeyFor(user._id),
       user: user.toPublicJSON(),
     });
   } catch (error) {
@@ -229,6 +239,7 @@ export async function verifyOTP(req, res) {
       token: loginToken, // 12h stateless JWT
       refreshToken: session.refreshToken,
       sessionId: session._id,
+      localResultKey: localResultKeyFor(user._id),
       user: user.toPublicJSON(),
     });
   } catch (error) {
@@ -307,6 +318,7 @@ export async function refreshToken(req, res) {
       token: loginToken,
       refreshToken: session.refreshToken,
       sessionId: session._id,
+      localResultKey: localResultKeyFor(user._id),
     });
   } catch (error) {
     if (error.message === "Invalid refresh token") {

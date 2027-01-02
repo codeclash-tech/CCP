@@ -57,9 +57,10 @@ export async function hasStoredCredential() {
   return Boolean(accessToken || refreshToken);
 }
 
-export async function storeAuthTokens(accessToken, refreshToken) {
+export async function storeAuthTokens(accessToken, refreshToken, localResultKey) {
   if (typeof window.codeClashDesktop?.auth?.setTokens === "function") {
     const tokens = { accessToken, refreshToken };
+    if (localResultKey !== undefined) tokens.localResultKey = localResultKey;
     await window.codeClashDesktop.auth.setTokens(tokens);
     desktopTokens = tokens;
     return;
@@ -73,7 +74,7 @@ export async function storeAuthTokens(accessToken, refreshToken) {
 export async function clearAuthTokens() {
   if (typeof window.codeClashDesktop?.auth?.clearTokens === "function") {
     await window.codeClashDesktop.auth.clearTokens();
-    desktopTokens = { accessToken: null, refreshToken: null };
+    desktopTokens = { accessToken: null, refreshToken: null, localResultKey: null };
     return;
   }
   localStorage.removeItem(ACCESS_TOKEN_KEY);

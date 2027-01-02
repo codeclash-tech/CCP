@@ -33,6 +33,7 @@ const optionalVars = {
   OTP_MAX_ATTEMPTS: "3",
   OTP_RESEND_COOLDOWN_SECONDS: "30",
   JUDGE_CALLBACK_SECRET: "",
+  LOCAL_RESULT_SIGNING_SECRET: "",
   AI_PROVIDER: "ollama",
   AI_MODEL: "llama3.1:8b",
   AI_BASE_URL: "http://localhost:11434",

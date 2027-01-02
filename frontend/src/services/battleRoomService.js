@@ -182,11 +182,8 @@ export const joinRoom = (roomCode, participant = {}) =>
     })
     .then((r) => r.data);
 
-// Run requests execute code synchronously; submission requests only persist and
-// queue authoritative verification, so they use a short acknowledgement timeout.
-const EXECUTION_TIMEOUT = 120000;
-const SUBMISSION_TIMEOUT = 15000;
-
+// Server-side execution has been removed. Run and Submit both execute in the
+// local Cogniclash engine; only the finished result is sent (encrypted).
 export const submitSolution = async ({
   roomCode,
   questionId,
@@ -210,13 +207,9 @@ export const submitSolution = async ({
     });
   }
 
-  return api
-    .post(
-      `/battle-rooms/${roomCode}/submit`,
-      { questionId, code, language },
-      { timeout: SUBMISSION_TIMEOUT },
-    )
-    .then((r) => r.data);
+  throw new Error(
+    "Code execution is available only in the Cogniclash desktop application. Open the app to submit your solution.",
+  );
 };
 
 export const runSolution = ({ roomCode, questionId, code, language, question }) => {
@@ -229,13 +222,11 @@ export const runSolution = ({ roomCode, questionId, code, language, question }) 
       .then(() => executeQuestionTestCasesLocally({ question, code, language }));
   }
 
-  return api
-    .post(
-      `/battle-rooms/${roomCode}/run`,
-      { questionId, code, language },
-      { timeout: EXECUTION_TIMEOUT },
-    )
-    .then((r) => r.data);
+  return Promise.reject(
+    new Error(
+      "Code execution is available only in the Cogniclash desktop application. Open the app to run your solution.",
+    ),
+  );
 };
 
 export const getRoomLeaderboard = (roomCode) =>
@@ -277,6 +268,8 @@ export const getDiscoverableRooms = () =>
 
 export const disqualifySubmission = (roomCode, data) =>
   api.post(`/battle-rooms/${roomCode}/disqualify`, data).then((r) => r.data);
+
+const EXECUTION_TIMEOUT = 120000;
 
 export const endTest = (roomCode) =>
   api

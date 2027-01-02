@@ -244,9 +244,12 @@ ipcMain.handle("codeclash:assessment-submit", async (event, request) => {
   }
   activeAssessmentSubmissions.add(submissionKey);
   try {
+    const tokens = await authStore.readTokens().catch(() => ({}));
     return await submitDesktopQuestion({
+      engine,
       isPackaged: app.isPackaged,
       request,
+      userKeyHex: tokens?.localResultKey || request?.localResultKey,
     });
   } finally {
     activeAssessmentSubmissions.delete(submissionKey);
@@ -261,9 +264,12 @@ ipcMain.handle("codeclash:daily-submit", async (event, request) => {
   }
   activeAssessmentSubmissions.add(submissionKey);
   try {
+    const tokens = await authStore.readTokens().catch(() => ({}));
     return await submitDesktopDailyQuestion({
+      engine,
       isPackaged: app.isPackaged,
       request,
+      userKeyHex: tokens?.localResultKey || request?.localResultKey,
     });
   } finally {
     activeAssessmentSubmissions.delete(submissionKey);

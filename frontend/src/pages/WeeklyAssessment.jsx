@@ -18,7 +18,6 @@ import {
   executeQuestionTestCasesLocally,
   submitDailyChallengeLocally,
 } from "../services/localExecutionService";
-import { runSolution as runOnWeb } from "../services/submissionService";
 import { API_BASE_URL } from "../utils/constants";
 import CodeEditorSandbox from "../components/editor/CodeEditorSandbox";
 import Console from "../components/editor/Console";
@@ -282,13 +281,16 @@ export default function WeeklyAssessment() {
     setRunning(true);
     setError("");
     try {
-      const result = isDesktop
-        ? await executeQuestionTestCasesLocally({
-            question: assessment.question,
-            code,
-            language: "java",
-          })
-        : await runOnWeb(assessment.question.id, code, "java");
+      if (!isDesktop) {
+        throw new Error(
+          "Code execution is available only in the Cogniclash desktop application. Open the app to run your solution.",
+        );
+      }
+      const result = await executeQuestionTestCasesLocally({
+        question: assessment.question,
+        code,
+        language: "java",
+      });
       setLocalResult(result);
     } catch (runError) {
       setError(runError.message || "Could not run the solution.");
@@ -307,15 +309,18 @@ export default function WeeklyAssessment() {
       console.warn("Unable to save submission source for recovery:", storageError.message);
     }
     try {
-      const data = isDesktop
-        ? await submitDailyChallengeLocally({
-            apiBaseUrl: API_BASE_URL,
-            accessToken: await getFreshAccessTokenForDesktopSubmission(),
-            cycleId: String(assessment.cycle.id),
-            question: assessment.question,
-            code,
-          })
-        : (await api.post("/weekly-assessments/submit", { code })).data;
+      if (!isDesktop) {
+        throw new Error(
+          "Submissions are available only in the Cogniclash desktop application. Open the app to submit your solution.",
+        );
+      }
+      const data = await submitDailyChallengeLocally({
+        apiBaseUrl: API_BASE_URL,
+        accessToken: await getFreshAccessTokenForDesktopSubmission(),
+        cycleId: String(assessment.cycle.id),
+        question: assessment.question,
+        code,
+      });
       if (!data?.submission?.submissionId || !data.submission.status) {
         throw new Error("The server did not acknowledge this submission. Please retry.");
       }

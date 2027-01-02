@@ -7,7 +7,11 @@ async function saveSession(result) {
   if (!result?.token || !result.user) {
     throw new Error("The sign-in response did not include a valid session.");
   }
-  await storeAuthTokens(result.token, result.refreshToken || null);
+  await storeAuthTokens(
+    result.token,
+    result.refreshToken || null,
+    result.localResultKey || null,
+  );
   if (result.sessionId) {
     localStorage.setItem(SESSION_ID_KEY, result.sessionId);
   } else {

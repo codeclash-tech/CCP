@@ -59,6 +59,12 @@ import {
   wakeBattleRoomVerificationWorker,
 } from "../services/battleRoomVerificationService.js";
 import { getBattleRoomLeaderboard } from "../services/battleRoomLeaderboardService.js";
+import {
+  LocalResultEnvelopeError,
+  computeSourceHash,
+  normalizeLocalResult,
+  openLocalResultEnvelope,
+} from "../services/localResultEnvelope.js";
 
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -231,6 +237,31 @@ function getQuestionExecutionVersions(question) {
   };
 }
 
+/**
+ * Participant-visible test cases. Local execution runs these cases only (the
+ * client never receives hidden cases), so a local-submit result is scored
+ * against exactly this set.
+ */
+function getLocalQuestionTestCases(question) {
+  const canonical = Array.isArray(question?.testCases) ? question.testCases : [];
+  const explicitHidden = new Set(
+    [
+      ...(Array.isArray(question?.hiddenTestCases) ? question.hiddenTestCases : []),
+      ...canonical.filter((testCase) => testCase?.isHidden),
+    ].map((testCase) => `${testCase?.input ?? ""}\u0000${testCase?.expectedOutput ?? ""}`),
+  );
+  return getRoomQuestionTestCases(question)
+    .filter((testCase) => {
+      if (testCase?.isHidden) return false;
+      const key = `${testCase?.input ?? ""}\u0000${testCase?.expectedOutput ?? ""}`;
+      return !explicitHidden.has(key);
+    })
+    .map((testCase) => ({
+      input: testCase.input,
+      expectedOutput: testCase.expectedOutput ?? "",
+    }));
+}
+
 function logBattleRoomSubmissionEvent(event, details) {
   if (process.env.BATTLE_ROOM_PERF_LOGS !== "true") return;
   console.info(
@@ -240,9 +271,8 @@ function logBattleRoomSubmissionEvent(event, details) {
 }
 
 function warmUpJudgeEngine() {
-  executionService.warmUp().catch((error) => {
-    console.warn("[BattleRoom] Judge engine warm-up failed:", error.message);
-  });
+  // Server-side execution is disabled (local-only), so there is nothing to warm up.
+  return;
 }
 
 function generateRoomCode() {
@@ -582,6 +612,255 @@ export async function finalizeDesktopLocalSubmission(req, res) {
     });
     return res.status(error instanceof TypeError ? 400 : 500).json({
       error: error.message || "Could not finalize the local execution result.",
+    });
+  }
+}
+
+/**
+ * LOCAL-ONLY SUBMIT (Battle Room)
+ * POST /api/battle-rooms/:roomCode/submit-local
+ *
+ * The participant's code ran in their local engine. Only the finished result
+ * is sent here, wrapped in an encrypted + HMAC-signed envelope created by the
+ * desktop/client helper (see localResultEnvelope.js). The server NEVER runs
+ * the source and NEVER trusts aggregate score fields from the client: it
+ * normalizes the per-test statuses, computes the score itself, and merges it
+ * exactly like a server-verified result.
+ */
+export async function submitLocalQuestionResult(req, res) {
+  try {
+    const { roomCode } = req.params;
+    const { envelope, mac, code: suppliedCode, language } = req.body || {};
+    if (!/^[A-Z0-9]{6}$/i.test(roomCode || "")) {
+      return res.status(400).json({ error: "A valid battle room code is required." });
+    }
+    if (typeof suppliedCode !== "string" || !suppliedCode.trim() || suppliedCode.length > 50_000) {
+      return res.status(400).json({
+        error: "A valid Java source (1 to 50000 characters) is required.",
+      });
+    }
+    const lang = String(language || "java").toLowerCase();
+    if (!isValidLanguage(lang)) {
+      return res.status(400).json({ error: "Only Java is supported in battle rooms." });
+    }
+
+    const room = await BattleRoom.findOne({
+      roomCode: roomCode.toUpperCase(),
+      isActive: true,
+      isDeleted: false,
+    })
+      .select(
+        "_id createdBy status isDeleted startTime endTime questions roomCode title",
+      )
+      .lean();
+    if (!room) return res.status(404).json({ error: "Battle room not found." });
+
+    if (!isCodeExecutionAllowed(room)) {
+      const windowState = getRoomWindowState(room);
+      return res.status(403).json({
+        error:
+          windowState.state === ROOM_WINDOW_STATE.NOT_STARTED
+            ? "Challenge has not started yet."
+            : "Time is up! The battle has ended.",
+        windowState: windowState.state,
+        serverTime: windowState.now.toISOString(),
+      });
+    }
+
+    const submission = await BattleRoomSubmission.findOne({
+      roomId: room._id,
+      userId: req.userId,
+    });
+    if (!submission) {
+      return res
+        .status(403)
+        .json({ error: "You haven't joined this battle yet." });
+    }
+    if (submission.status === "DISQUALIFIED") {
+      return res
+        .status(403)
+        .json({ error: "You have been disqualified. Your score is 0." });
+    }
+    if (submission.status === "COMPLETED") {
+      return res.status(409).json({
+        error:
+          "You have already completed this battle and cannot attempt again.",
+      });
+    }
+
+    const payload = openLocalResultEnvelope({
+      userId: req.userId,
+      envelope,
+      mac,
+      expectedKind: "BATTLE_ROOM",
+    });
+
+    const question = room.questions.find(
+      (candidate) => String(candidate._id) === String(payload.questionId || ""),
+    );
+    if (!question) {
+      return res.status(404).json({ error: "Question not found in this room." });
+    }
+
+    const questionIndex = submission.questionResults.findIndex(
+      (result) => String(result.questionId) === String(question._id),
+    );
+    if (questionIndex < 0) {
+      return res
+        .status(403)
+        .json({ error: "Question is not assigned to your submission." });
+    }
+    const previous = submission.questionResults[questionIndex];
+
+    const sourceHash = computeSourceHash(suppliedCode);
+    if (payload.sourceHash && payload.sourceHash !== sourceHash) {
+      return res.status(400).json({
+        error: "Submission payload does not match the submitted source.",
+      });
+    }
+
+    const testCases = getLocalQuestionTestCases(question);
+    if (testCases.length === 0 || testCases.length > 50) {
+      return res.status(422).json({
+        error: "The configured test cases exceed the supported execution limits.",
+      });
+    }
+
+    let validation;
+    try {
+      validation = normalizeLocalResult({
+        result: payload.result,
+        expectedTestCount: testCases.length,
+      });
+    } catch (error) {
+      if (error instanceof LocalResultEnvelopeError) {
+        return res.status(400).json({ error: error.message });
+      }
+      throw error;
+    }
+
+    const submittedAt = new Date();
+    const resultDetails = validation.results.map((result, index) => ({
+      testCase: index + 1,
+      status: result.status,
+      executionTime: result.executionTime,
+      memoryUsed: result.memoryUsed,
+    }));
+    const passed = validation.passed;
+    const total = validation.total;
+    const failed = validation.failed;
+    const score = calculateQuestionScore(
+      Number(question.points) || 0,
+      passed,
+      total,
+    );
+    const timeToSolve = Math.max(
+      0,
+      Math.floor((submittedAt - new Date(submission.startTime)) / 1000),
+    );
+    const result = {
+      ...previous,
+      questionId: question._id,
+      questionTitle: question.title,
+      revision: (previous.revision || 0) + 1,
+      runAttempts: previous.runAttempts || 0,
+      submitAttempts: (previous.submitAttempts || 0) + 1,
+      sourceHash,
+      executionMode: "DESKTOP_LOCAL",
+      code: suppliedCode,
+      language: lang,
+      status: validation.status,
+      verificationStatus: "VERIFIED",
+      verificationSubmittedAt: submittedAt,
+      verificationStartedAt: null,
+      verificationCompletedAt: submittedAt,
+      verificationError: "",
+      verificationAttempts: 1,
+      verificationTestCases: [],
+      verificationSignature: null,
+      verificationPoints: 0,
+      score,
+      passed,
+      failed,
+      total,
+      executionTime: validation.executionTime,
+      memoryUsed: validation.memoryUsed,
+      timeToSolve,
+      output: "",
+      error: "",
+      results: resultDetails,
+    };
+    delete result._id;
+
+    const saved = await BattleRoomSubmission.updateOne(
+      {
+        _id: submission._id,
+        status: { $in: ["PENDING", "PROCESSING"] },
+        [`questionResults.${questionIndex}.revision`]: previous.revision || 0,
+        [`questionResults.${questionIndex}.code`]: previous.code || "",
+      },
+      {
+        $set: {
+          [`questionResults.${questionIndex}`]: result,
+          status: "PROCESSING",
+        },
+        $inc: {
+          totalScore: score - (previous.score || 0),
+          totalPassed: passed - (previous.passed || 0),
+          totalFailed: failed - (previous.failed || 0),
+        },
+      },
+    );
+    if (saved.matchedCount !== 1) {
+      return res.status(409).json({
+        error: "The submission changed while the local result was being saved.",
+        code: "SUBMISSION_STATE_CHANGED",
+      });
+    }
+
+    await finalizeBattleRoomSubmission(String(submission._id));
+    const currentSubmission = await BattleRoomSubmission.findById(
+      submission._id,
+    ).lean();
+    if (currentSubmission?.status === "COMPLETED") {
+      try {
+        await AssessmentIntegritySession.updateMany(
+          {
+            assessmentType: "BATTLE_ROOM",
+            assessmentId: room._id,
+            userId: req.userId,
+            finalizedAt: null,
+          },
+          { $set: { finalizedAt: new Date() } },
+        );
+      } catch (error) {
+        console.error("[AssessmentIntegrity] Could not finalize Battle Room event sessions:", {
+          message: error.message,
+          submissionId: String(submission._id),
+        });
+      }
+    }
+    logBattleRoomSubmissionEvent("local_result_submitted", {
+      questionId: String(question._id),
+      submissionId: String(submission._id),
+      userId: String(req.userId),
+      passed,
+      total,
+      requestId: req.requestId || "",
+    });
+    return res.status(201).json(
+      buildParticipantSubmissionResponse(result, currentSubmission, total),
+    );
+  } catch (error) {
+    if (error instanceof LocalResultEnvelopeError) {
+      return res.status(400).json({ error: error.message });
+    }
+    console.error("Submit local Battle Room result error:", {
+      message: error?.message || String(error),
+      requestId: req.requestId || "",
+    });
+    return res.status(error instanceof TypeError ? 400 : 500).json({
+      error: error.message || "Could not save the local execution result.",
     });
   }
 }
@@ -2283,6 +2562,20 @@ export async function prepareDesktopSubmission(req, res) {
  * - Does not persist source code or execution output.
  */
 export async function runQuestionSolution(req, res) {
+  // Server-side execution is removed. Participants run code in their local
+  // engine (desktop) and only send the finished result on submit.
+  return res.status(410).json({
+    error:
+      "Server-side code execution has been removed. Run code in the local application and send the local result when submitting.",
+    code: "SERVER_EXECUTION_DISABLED",
+  });
+}
+
+/**
+ * LEGACY BODY (kept for reference).
+ * @deprecated Server-side execution is no longer used.
+ */
+async function runQuestionSolutionLegacy(req, res) {
   try {
     const { roomCode } = req.params;
     const { questionId, code, language } = req.body;
@@ -2528,10 +2821,25 @@ export async function recordQuestionRunAttempt(req, res) {
 /**
  * LIGHTWEIGHT SUBMIT
  * POST /api/battle-rooms/:roomCode/submit
- * - Persists source and server-only test snapshots before acknowledging verification.
- * - Official scores are written only by the asynchronous server verification worker.
+ *
+ * DEPRECATED: server-side execution/verification has been removed. New
+ * submissions must use POST /:roomCode/submit-local with an encrypted local
+ * result envelope. This handler now rejects new work; already-verified legacy
+ * results stay readable through the room APIs.
  */
 export async function submitQuestionSolution(req, res) {
+  return res.status(410).json({
+    error:
+      "Server-side verification has been removed. Submit the locally executed result using the local submit endpoint.",
+    code: "SERVER_EXECUTION_DISABLED",
+  });
+}
+
+/**
+ * LEGACY BODY (kept for reference).
+ * @deprecated Server-side verification is no longer used.
+ */
+async function submitQuestionSolutionLegacy(req, res) {
   let nonceClaim = null;
   try {
     const { roomCode } = req.params;

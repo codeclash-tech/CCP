@@ -39,6 +39,11 @@ import {
   dispatchWeeklyCompletionEmail,
   dispatchWeeklyRankingCertificates,
 } from "./completionNotificationService.js";
+import {
+  LocalResultEnvelopeError,
+  normalizeLocalResult,
+  openLocalResultEnvelope,
+} from "./localResultEnvelope.js";
 
 const RETRY_LEASE_MS = 6 * 60 * 1000;
 const DESKTOP_CLIENT_VERSION = process.env.COGNICLASH_DESKTOP_VERSION || "1.0.0";
@@ -954,6 +959,27 @@ function weeklyLocalExecutionVersions(cycle, assignment) {
   };
 }
 
+/**
+ * Participant-visible daily challenge test cases. The client receives only
+ * these, so a local execution result is scored against exactly this set.
+ */
+function weeklyLocalVisibleTestCases(cycle, assignment) {
+  const question = assignment?.questionSnapshot;
+  if (!question) throw requestError("The assigned daily question is unavailable.", 503);
+  return getChallengeTestCases(question)
+    .filter((testCase) => !testCase?.isHidden)
+    .map((testCase) => ({
+      input: String(
+        testCase.parameterValues &&
+          typeof testCase.parameterValues === "object" &&
+          question.signature?.name
+          ? convertParameterValuesToInput(question.signature, testCase.parameterValues)
+          : testCase.input ?? "",
+      ),
+      expectedOutput: String(testCase.expectedOutput ?? ""),
+    }));
+}
+
 function weeklyLocalGrantResource({
   cycleId,
   candidateId,
@@ -1311,6 +1337,156 @@ export async function finalizeWeeklyLocalExecution({
   }
 }
 
+/**
+ * LOCAL-ONLY DAILY CHALLENGE SUBMIT
+ * The code ran in the participant's local engine. Only the encrypted result
+ * envelope arrives here; the server never executes the source. The score is
+ * derived from the normalized per-test statuses only.
+ */
+export async function submitWeeklyLocalResult({
+  candidateId,
+  envelope,
+  mac,
+  code,
+  now = new Date(),
+}) {
+  if (typeof code !== "string" || code.trim().length === 0 || code.length > 50_000) {
+    throw requestError("Code is required and must not exceed 50000 characters.", 400);
+  }
+  const { cycle, roster, dayIndex, assignment } =
+    await getCurrentDailyExecutionContext(candidateId, now);
+  if (roster.participationStatus === "DISQUALIFIED") {
+    throw requestError("Disqualified candidates cannot submit.", 403);
+  }
+
+  const payload = openLocalResultEnvelope({
+    userId: candidateId,
+    envelope,
+    mac,
+    expectedKind: "DAILY_CHALLENGE",
+    now: now.getTime(),
+  });
+  if (String(payload.questionId) !== String(assignment.challengeId)) {
+    throw requestError("Submission payload does not match this question.", 409);
+  }
+  const hash = sourceHash(code);
+  if (payload.sourceHash && payload.sourceHash !== hash) {
+    throw requestError("Submission payload does not match the submitted source.", 400);
+  }
+
+  const visibleTestCases = weeklyLocalVisibleTestCases(cycle, assignment);
+  if (visibleTestCases.length === 0 || visibleTestCases.length > 50) {
+    throw requestError("The assigned question has an invalid test-case set.", 503);
+  }
+
+  let validation;
+  try {
+    validation = normalizeLocalResult({
+      result: payload.result,
+      expectedTestCount: visibleTestCases.length,
+    });
+  } catch (error) {
+    throw requestError(error.message || "The local execution result is invalid.", 400);
+  }
+
+  const existing = await WeeklySubmission.findOne({
+    cycleId: cycle._id,
+    candidateId,
+    dayIndex,
+  }).select("+sourceHash +sourceCode");
+  if (existing?.status === "FINALIZED") {
+    throw requestError("Only one finalized submission is allowed per assessment day.", 409);
+  }
+  if (existing && existing.executionMode !== "DESKTOP_LOCAL") {
+    throw requestError("A submission is already in progress using another execution mode.", 409);
+  }
+
+  const score = calculateDailyScore(validation.passed, validation.total);
+  const finalizedAt = new Date(now);
+  const update = {
+    cycleId: cycle._id,
+    candidateId,
+    rosterEntryId: roster._id,
+    dayIndex,
+    challengeId: assignment.challengeId,
+    sourceHash: hash,
+    sourceCode: "",
+    executionMode: "DESKTOP_LOCAL",
+    resultStatus: validation.status,
+    verificationAttempts: 0,
+    verificationStartedAt: new Date(now),
+    verificationCompletedAt: finalizedAt,
+    verificationError: "",
+    score,
+    passed: validation.passed,
+    total: validation.total,
+    executionTime: validation.executionTime,
+    memoryUsed: validation.memoryUsed,
+    finalizedAt,
+    judgeLeaseAt: finalizedAt,
+  };
+
+  let finalizedSubmission;
+  try {
+    finalizedSubmission = await WeeklySubmission.findOneAndUpdate(
+      {
+        cycleId: cycle._id,
+        candidateId,
+        dayIndex,
+        status: { $in: ["AUTHORIZED", "RETRYABLE", "PENDING_VERIFICATION", "VERIFYING"] },
+        executionMode: "DESKTOP_LOCAL",
+      },
+      { $set: { ...update, status: "FINALIZED" } },
+      { new: true },
+    ).select("+sourceHash");
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw requestError("A submission for this assessment day has already been finalized.", 409);
+    }
+    throw error;
+  }
+
+  if (!finalizedSubmission) {
+    try {
+      finalizedSubmission = await WeeklySubmission.create({
+        ...update,
+        status: "FINALIZED",
+        executionId: `local-${randomUUID()}`,
+      });
+    } catch (error) {
+      if (error?.code === 11000) {
+        throw requestError("A submission for this assessment day has already been finalized.", 409);
+      }
+      throw error;
+    }
+  }
+
+  try {
+    await synchronizeRosterScore(roster._id, finalizedSubmission);
+  } catch (error) {
+    console.error("[DailyLocalSubmission] Roster score sync failed:", {
+      submissionId: String(finalizedSubmission._id),
+      error: error.message,
+    });
+  }
+  void dispatchWeeklyCompletionEmail(finalizedSubmission._id).catch((error) => {
+    console.error("[CompletionEmail] Daily Challenge notification failed:", {
+      submissionId: String(finalizedSubmission._id),
+      error: error.message,
+    });
+  });
+  return {
+    submissionId: String(finalizedSubmission._id),
+    status: "FINALIZED",
+    resultStatus: validation.status,
+    score,
+    passed: validation.passed,
+    total: validation.total,
+    executionTime: validation.executionTime,
+    executionMode: "DESKTOP_LOCAL",
+  };
+}
+
 function isRetryableJudgeFailure(result) {
   return ["SYSTEM_ERROR", "PENDING", "PROCESSING"].includes(result?.status);
 }
@@ -1601,6 +1777,8 @@ async function drainWeeklyVerificationQueue() {
 }
 
 export function wakeWeeklyVerificationWorker() {
+  // Server-side verification is disabled (local execution only).
+  return;
   setImmediate(() => {
     drainWeeklyVerificationQueue().catch((error) => {
       console.error("[WeeklyAssessment] Verification worker wake failed:", error.message);
@@ -1609,6 +1787,9 @@ export function wakeWeeklyVerificationWorker() {
 }
 
 export function startWeeklyVerificationWorker() {
+  // Server-side verification is disabled: Daily Challenge results are finalized
+  // at submit time from the encrypted local result envelope.
+  return;
   if (weeklyVerificationWorkerStarted) return;
   weeklyVerificationWorkerStarted = true;
   cron.schedule("*/5 * * * * *", wakeWeeklyVerificationWorker);

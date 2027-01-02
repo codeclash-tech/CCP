@@ -23,6 +23,7 @@ import {
   MAX_DISPLAYED_TEST_CASES,
 } from "../utils/helpers";
 import { limitRunFeedback } from "../utils/limitRunFeedback";
+import { getBattleRoomQuestionProgressState } from "../utils/battleRoomQuestionProgress";
 import {
   beginExecutionTrace,
   finishExecutionTrace,
@@ -124,18 +125,32 @@ function readRoomEditorCache(roomCode) {
         saved.resultByQuestion && typeof saved.resultByQuestion === "object"
           ? saved.resultByQuestion
           : {},
+      seenQuestionIds: Array.isArray(saved.seenQuestionIds)
+        ? saved.seenQuestionIds.filter((questionId) => typeof questionId === "string")
+        : [],
     };
   } catch (error) {
     console.warn("Unable to restore battle editor draft:", error.message);
-    return { codeByQuestion: {}, resultByQuestion: {} };
+    return { codeByQuestion: {}, resultByQuestion: {}, seenQuestionIds: [] };
   }
 }
 
-function saveRoomEditorCache(roomCode, codeByQuestion, resultByQuestion) {
+function saveRoomEditorCache(
+  roomCode,
+  codeByQuestion,
+  resultByQuestion,
+  seenQuestionIds,
+) {
   try {
+    const savedSeenQuestionIds =
+      seenQuestionIds ?? readRoomEditorCache(roomCode).seenQuestionIds;
     sessionStorage.setItem(
       `battle-room-editor:${roomCode}`,
-      JSON.stringify({ codeByQuestion, resultByQuestion }),
+      JSON.stringify({
+        codeByQuestion,
+        resultByQuestion,
+        seenQuestionIds: Array.from(savedSeenQuestionIds),
+      }),
     );
   } catch (error) {
     console.warn("Unable to save battle editor draft:", error.message);
@@ -175,6 +190,7 @@ export default function BattleRoomChallenge() {
   const [userSubmissionState, setUserSubmissionState] = useState(null);
   const [disqualified, setDisqualified] = useState(false);
   const [questionResults, setQuestionResults] = useState([]);
+  const [seenQuestionIds, setSeenQuestionIds] = useState(() => new Set());
   const [currentResult, setCurrentResult] = useState(null);
   const [currentResultAuthority, setCurrentResultAuthority] = useState("LOCAL");
   const [isCreator, setIsCreator] = useState(false);
@@ -199,6 +215,7 @@ export default function BattleRoomChallenge() {
   const fetchInFlightRef = useRef(false);
   const codeByQuestionRef = useRef({});
   const resultByQuestionRef = useRef({});
+  const seenQuestionIdsRef = useRef(new Set());
   const activeQuestionIdRef = useRef(null);
   const startTimeRef = useRef(null);
 
@@ -249,10 +266,12 @@ export default function BattleRoomChallenge() {
         const savedCache = readRoomEditorCache(roomCode);
         codeByQuestionRef.current = savedCache.codeByQuestion;
         resultByQuestionRef.current = savedCache.resultByQuestion;
+        const nextSeenQuestionIds = new Set(savedCache.seenQuestionIds);
         activeQuestionIdRef.current = null;
         setCurrentResult(null);
         const firstQuestion = data.room.questions?.[0];
         if (firstQuestion) {
+          nextSeenQuestionIds.add(String(firstQuestion._id));
           const starter = getQuestionStarter(firstQuestion);
           const persistedResult = submittedResults.find(
             (item) => String(item.questionId) === String(firstQuestion._id),
@@ -276,6 +295,14 @@ export default function BattleRoomChallenge() {
             setCurrentResultAuthority("LOCAL");
           }
         }
+        seenQuestionIdsRef.current = nextSeenQuestionIds;
+        setSeenQuestionIds(nextSeenQuestionIds);
+        saveRoomEditorCache(
+          roomCode,
+          codeByQuestionRef.current,
+          resultByQuestionRef.current,
+          nextSeenQuestionIds,
+        );
       }
 
       const activeQuestionId = activeQuestionIdRef.current;
@@ -441,14 +468,25 @@ export default function BattleRoomChallenge() {
 
   const handleQuestionSelect = (index) => {
     if (submitted) return;
+    const q = room.questions[index];
+    if (!q) return;
+    const nextSeenQuestionIds = new Set(seenQuestionIdsRef.current);
+    nextSeenQuestionIds.add(String(q._id));
+    seenQuestionIdsRef.current = nextSeenQuestionIds;
+    setSeenQuestionIds(nextSeenQuestionIds);
+    saveRoomEditorCache(
+      roomCode,
+      codeByQuestionRef.current,
+      resultByQuestionRef.current,
+      nextSeenQuestionIds,
+    );
+
     // LeetCode-style: touching the question toggles expansion.
     setExpandedQuestion((prev) => (prev === index ? -1 : index));
     if (expandedQuestion === index) {
       return;
     }
     setCurrentQuestionIndex(index);
-    const q = room.questions[index];
-    if (!q) return;
     activeQuestionIdRef.current = q._id;
     const saved = questionResults.find(
       (result) => String(result.questionId) === String(q._id),
@@ -1491,12 +1529,27 @@ export default function BattleRoomChallenge() {
               {room.questions?.map((q, index) => {
                 const qr = questionResults[index];
                 const isActive = index === currentQuestionIndex;
+                const progressState = getBattleRoomQuestionProgressState(
+                  qr,
+                  seenQuestionIds.has(String(q._id)),
+                );
                 const isDone =
                   qr?.verificationStatus === "VERIFIED" ||
-                  qr?.status === "REJECTED" ||
                   (!qr?.verificationStatus &&
                     qr?.status &&
-                    !["PENDING", "PROCESSING", "ERROR"].includes(qr.status));
+                    !["PENDING", "PROCESSING", "ERROR", "REJECTED"].includes(
+                      qr.status,
+                    ));
+                const progressColor = {
+                  submitted: "var(--color-success)",
+                  seen: "var(--color-warning)",
+                  unseen: "var(--color-danger)",
+                }[progressState];
+                const progressLabel = {
+                  submitted: "Submitted",
+                  seen: "Seen, not submitted",
+                  unseen: "Not seen",
+                }[progressState];
                 return (
                   <div
                     key={q._id}
@@ -1514,6 +1567,18 @@ export default function BattleRoomChallenge() {
                       transition: "background 0.15s",
                     }}
                   >
+                    <span
+                      role="img"
+                      aria-label={progressLabel}
+                      title={progressLabel}
+                      style={{
+                        width: 8,
+                        height: 8,
+                        flex: "0 0 8px",
+                        borderRadius: "50%",
+                        background: progressColor,
+                      }}
+                    />
                     <div
                       style={{
                         width: 22,

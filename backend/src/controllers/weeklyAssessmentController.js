@@ -25,6 +25,7 @@ import {
   ensureCurrentGlobalCycle,
   createWeeklyLocalExecutionGrant,
   finalizeWeeklyLocalExecution,
+  submitWeeklyLocalResult,
   saveGlobalChallengeConfiguration,
   publishGlobalChallengeConfiguration,
 } from "../services/weeklyAssessmentService.js";
@@ -76,16 +77,46 @@ export async function getCurrentWeeklyAssessment(req, res) {
 }
 
 export async function submitCurrentWeeklyAnswer(req, res) {
+  // Server-side execution is removed. Desktop/desktop-bridge clients run the
+  // Daily Challenge locally and submit through /daily-local-submit.
+  return res.status(410).json({
+    error:
+      "Server-side judging has been removed. Run the challenge in the local application and submit the local result.",
+    code: "SERVER_EXECUTION_DISABLED",
+  });
+}
+
+/**
+ * DAILY CHALLENGE LOCAL RESULT SUBMIT
+ * POST /api/weekly-assessments/daily-local-submit
+ */
+export async function submitCurrentWeeklyLocalResult(req, res) {
   try {
-    const result = await submitWeeklyAnswer({
+    const { envelope, mac, code } = req.body || {};
+    const submission = await submitWeeklyLocalResult({
       candidateId: req.userId,
-      code: req.body?.code,
+      envelope,
+      mac,
+      code,
     });
-    return res.status(202).json({ submission: result });
+    try {
+      await AssessmentIntegritySession.updateMany(
+        {
+          assessmentType: "DAILY_CHALLENGE",
+          userId: req.userId,
+          finalizedAt: null,
+        },
+        { $set: { finalizedAt: new Date() } },
+      );
+    } catch (error) {
+      console.error(
+        "[AssessmentIntegrity] Could not finalize Daily Challenge event sessions:",
+        { message: error.message, submissionId: submission.submissionId },
+      );
+    }
+    return res.status(201).json({ submission });
   } catch (error) {
-    return sendFailure(res, error, "Authoritative daily challenge judging failed.", {
-      ...(error.submissionId ? { submissionId: error.submissionId } : {}),
-    });
+    return sendFailure(res, error, "Could not save the local Daily Challenge result.");
   }
 }
 

@@ -29,6 +29,7 @@ import {
   listOrganizationWeeklyHistory,
   listRecoverableWeeklySubmissionsHandler,
   submitCurrentWeeklyAnswer,
+  submitCurrentWeeklyLocalResult,
   saveAdminGlobalChallenge,
   publishAdminGlobalChallenge,
   retryWeeklyAnswerHandler,
@@ -46,6 +47,12 @@ const organizationUser = [authenticate, requireAssessmentRole("ORGANIZATION_USER
 
 router.get("/current", ...candidate, getCurrentWeeklyAssessment);
 router.post("/submit", ...candidate, submitCurrentWeeklyAnswer);
+router.post(
+  "/daily-local-submit",
+  ...candidate,
+  executionLimiter,
+  submitCurrentWeeklyLocalResult,
+);
 router.post(
   "/desktop-grant",
   ...candidate,

@@ -154,7 +154,11 @@ function refreshAccessToken() {
           throw new Error("The session refresh response was incomplete.");
         }
 
-        await storeAuthTokens(data.token, data.refreshToken);
+        await storeAuthTokens(
+          data.token,
+          data.refreshToken,
+          data.localResultKey,
+        );
         if (data.sessionId) {
           localStorage.setItem(SESSION_ID_KEY, data.sessionId);
         }

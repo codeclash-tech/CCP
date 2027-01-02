@@ -44,23 +44,13 @@ function activeRoom() {
   };
 }
 
-test("creator Run clicks are counted for server-executed code", async () => {
-  const originalFindOne = BattleRoom.findOne;
-  const originalUpdateOne = BattleRoomSubmission.updateOne;
+test("server-side run execution is disabled", async () => {
+  let executed = false;
   const originalExecute = executionService.execute;
-  const updates = [];
-  BattleRoom.findOne = () => ({ lean: async () => activeRoom() });
-  BattleRoomSubmission.updateOne = async (filter, update) => {
-    updates.push({ filter, update });
-    return { matchedCount: 1 };
+  executionService.execute = async () => {
+    executed = true;
+    throw new Error("Server-side execution must not run.");
   };
-  executionService.execute = async () => ({
-    status: "COMPLETED",
-    passed: 1,
-    failed: 0,
-    total: 1,
-    results: [{ input: "1", expectedOutput: "1", output: "1", status: "PASSED" }],
-  });
 
   try {
     const res = responseRecorder();
@@ -73,14 +63,10 @@ test("creator Run clicks are counted for server-executed code", async () => {
       res,
     );
 
-    assert.equal(res.statusCode, 200);
-    assert.equal(updates.length, 1);
-    assert.deepEqual(updates[0].update, {
-      $inc: { "questionResults.$.runAttempts": 1 },
-    });
+    assert.equal(res.statusCode, 410);
+    assert.equal(res.body.code, "SERVER_EXECUTION_DISABLED");
+    assert.equal(executed, false);
   } finally {
-    BattleRoom.findOne = originalFindOne;
-    BattleRoomSubmission.updateOne = originalUpdateOne;
     executionService.execute = originalExecute;
   }
 });

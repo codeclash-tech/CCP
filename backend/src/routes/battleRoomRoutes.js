@@ -11,6 +11,7 @@ import {
   joinRoom,
   prepareDesktopSubmission,
   finalizeDesktopLocalSubmission,
+  submitLocalQuestionResult,
   submitQuestionSolution,
   runQuestionSolution,
   recordQuestionRunAttempt,
@@ -109,6 +110,12 @@ router.post(
   authenticate,
   executionLimiter,
   finalizeDesktopLocalSubmission,
+);
+router.post(
+  "/:roomCode/submit-local",
+  authenticate,
+  executionLimiter,
+  submitLocalQuestionResult,
 );
 router.post(
   "/:roomCode/submit",

@@ -23,6 +23,18 @@ function isJavaLanguage(language) {
  * Does NOT count as a submission.
  */
 export async function runCode(req, res) {
+  return res.status(410).json({
+    error:
+      "Server-side code execution has been removed. Run code in the local application.",
+    code: "SERVER_EXECUTION_DISABLED",
+  });
+}
+
+/**
+ * LEGACY BODY (kept for reference).
+ * @deprecated Server-side execution is no longer used.
+ */
+async function runCodeLegacy(req, res) {
   try {
     const { code, language, challengeId } = req.body;
     const userId = req.userId;
@@ -148,6 +160,18 @@ export async function runCode(req, res) {
  * Runs every configured test case.
  */
 export async function submitCode(req, res) {
+  return res.status(410).json({
+    error:
+      "Server-side judging has been removed. Run code in the local application and send the local result.",
+    code: "SERVER_EXECUTION_DISABLED",
+  });
+}
+
+/**
+ * LEGACY BODY (kept for reference).
+ * @deprecated Server-side execution is no longer used.
+ */
+async function submitCodeLegacy(req, res) {
   try {
     const { code, language, challengeId, timeToSolve, nonce } = req.body;
     const userId = req.userId;

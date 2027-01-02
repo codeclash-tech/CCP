@@ -24,12 +24,14 @@ test("stores only encrypted authentication tokens and reads them back", async ()
     const tokens = {
       accessToken: "access-token-value-long-enough",
       refreshToken: "refresh-token-value-long-enough",
+      localResultKey: "a".repeat(64),
     };
 
     await store.writeTokens(tokens);
     const encryptedContents = await readFile(path.join(userDataPath, "auth", "tokens.bin"));
     assert.equal(encryptedContents.includes(Buffer.from(tokens.accessToken)), false);
     assert.equal(encryptedContents.includes(Buffer.from(tokens.refreshToken)), false);
+    assert.equal(encryptedContents.includes(Buffer.from(tokens.localResultKey)), false);
     assert.deepEqual(await store.readTokens(), tokens);
   } finally {
     await rm(userDataPath, { recursive: true, force: true });
