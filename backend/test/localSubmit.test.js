@@ -211,6 +211,65 @@ test("computes partial score from passed test count", async (t) => {
   assert.equal(res.body.questionResult.failed, 1);
 });
 
+test("rejects a repeat submission for an already verified question", async (t) => {
+  const roomId = new mongoose.Types.ObjectId();
+  const questionId = new mongoose.Types.ObjectId();
+  const submissionId = new mongoose.Types.ObjectId();
+  const code = "public class Main {}";
+  const room = activeRoom(roomId, questionId);
+  const submission = {
+    _id: submissionId,
+    status: "PROCESSING",
+    startTime: new Date(Date.now() - 30_000),
+    questionResults: [
+      {
+        questionId,
+        code,
+        sourceHash: computeSourceHash(code),
+        status: "WRONG_ANSWER",
+        verificationStatus: "VERIFIED",
+        revision: 1,
+        score: 33.33,
+        passed: 1,
+        failed: 2,
+        total: 3,
+      },
+    ],
+  };
+  let updateCalled = false;
+  t.mock.method(BattleRoom, "findOne", () => ({
+    select() {
+      return this;
+    },
+    lean: async () => room,
+  }));
+  t.mock.method(BattleRoomSubmission, "findOne", async () => submission);
+  t.mock.method(BattleRoomSubmission, "updateOne", async () => {
+    updateCalled = true;
+    return { matchedCount: 1 };
+  });
+
+  const { userId, body } = localRequest({
+    roomId,
+    questionId,
+    code,
+    results: [
+      { status: "PASSED" },
+      { status: "WRONG_ANSWER" },
+      { status: "WRONG_ANSWER" },
+    ],
+  });
+  const res = responseRecorder();
+  await submitLocalQuestionResult(
+    { params: { roomCode: "ABC234" }, body, userId },
+    res,
+  );
+
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.code, "QUESTION_ALREADY_SUBMITTED");
+  assert.equal(updateCalled, false);
+});
+
 test("rejects a forged or tampered envelope without touching the DB", async (t) => {
   const roomId = new mongoose.Types.ObjectId();
   const questionId = new mongoose.Types.ObjectId();

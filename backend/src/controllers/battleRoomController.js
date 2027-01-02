@@ -718,6 +718,12 @@ export async function submitLocalQuestionResult(req, res) {
         error: "Submission payload does not match the submitted source.",
       });
     }
+    if (previous.verificationStatus === "VERIFIED") {
+      return res.status(409).json({
+        error: "This question has already been submitted.",
+        code: "QUESTION_ALREADY_SUBMITTED",
+      });
+    }
 
     const testCases = getLocalQuestionTestCases(question);
     if (testCases.length === 0 || testCases.length > 50) {
