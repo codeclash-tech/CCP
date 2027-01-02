@@ -151,7 +151,7 @@ Mitigations (anti-abuse): login/OTP/reset endpoints are rate-limited **per accou
 1. **Admin authors** the global challenge question and **publishes** it.
 2. A scheduler derives a **24-hour cycle per day** (IST midnight → midnight), assigns the published question, and freezes the eligible roster at cycle start.
 3. A candidate opens **Challenges** → **Today's Cogniclash Challenge** → `/weekly-assessment`. They see today's question and their participation state; eligibility is enforced against the frozen roster.
-4. The candidate **submits once per day**. The submission follows the same server-authoritative pipeline as battle rooms (nonce replay protection, desktop-or-local execution grant lifecycle, background verification worker, hidden cases graded but never shown).
+4. The candidate **submits once per day**. The backend verifies the submitted source with the server-side engine; hidden cases are graded but never shown.
 5. **Scoring**: `points × passed / total`. One attempt per day per candidate.
 6. **Rankings** per cycle:
    - **Individuals**: score → execution time → memory → name.
@@ -170,11 +170,11 @@ There are **two** execution paths; both end in a **server-authoritative** result
 3. The engine runs each test case in isolation (time/memory limits) and returns raw per-test outcomes.
 4. The backend normalises and sanitises those outcomes (strips expected outputs / hidden data), scores, and stores aggregated results.
 
-**Path B — Desktop local execution (desktop app, for scalability + privacy):**
+**Path B — Desktop client (local Run feedback, server-authoritative submission):**
 
-1. The desktop client sends a **desktop-execution** request; the server creates a short-lived **grant/nonce** bound to the user, room, question and code hash.
-2. The desktop app runs the code with the **bundled local Java engine**, then posts the execution transcript back to **desktop-finalize**.
-3. The server validates the nonce/grant (single use), checks the transcript, and recomputes the authoritative score. The client never reports the final score — it reports raw execution evidence that the server verifies.
+1. Local Run uses the bundled Java engine to provide immediate feedback on visible test cases.
+2. On submit, the desktop main process sends the source through the authenticated Battle Room endpoint.
+3. The backend independently verifies the source against all server-held test cases and records the official result. Hidden inputs and expected outputs stay server-side.
 
 Either way: compile errors, runtime errors, timeouts, malformed responses and runner failures are distinguished from wrong answers, and **failure never grants mastery, pass, or rank**.
 

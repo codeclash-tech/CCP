@@ -183,22 +183,18 @@ awarding marks.
 
 ### Battle Room Submit
 
-1. The authenticated participant requests a one-use desktop execution grant
-   from the backend.
-2. The grant contains only data required for local visible-test feedback and
-   is bound to the authorized source/submission context.
-3. The desktop executes the visible cases locally and submits the source and
-   authorization to the backend.
-4. The backend validates and consumes the one-use authorization, independently
-   judges the source with the server-side engine against server-held visible
-   and hidden tests, and persists its own final result.
-5. The candidate receives their permitted results; hidden inputs and expected
-   outputs are not sent to the renderer. Participant serialization exposes
-   only allowed hidden-case summaries.
+1. The renderer sends source code to the Electron main process through the
+   assessment submission bridge.
+2. The main process validates the request and submits the source to the
+   authenticated Battle Room endpoint.
+3. The backend queues authoritative verification with its server-side engine
+   against all server-held test cases and persists the result.
+4. The candidate receives permitted results; hidden inputs and expected
+   outputs are never sent to the renderer.
 
-The same server-authoritative model applies to final weekly assessment
-submissions. A manipulated local engine or client result must not determine a
-score.
+Daily Challenge submissions use the same server-authoritative model. Local
+engine execution is for Run feedback only; client-generated results do not
+determine scores.
 
 ### Web assessment execution
 

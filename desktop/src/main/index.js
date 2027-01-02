@@ -11,7 +11,7 @@ import { totalmem } from "node:os";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LocalEngine, LOCAL_ENGINE_VERSION } from "./localEngine.js";
+import { LocalEngine } from "./localEngine.js";
 import { PersistentSpeechWorker } from "./speechWorker.js";
 import { normalizeExecutionRequest } from "./executionRequest.js";
 import {
@@ -245,10 +245,7 @@ ipcMain.handle("codeclash:assessment-submit", async (event, request) => {
   activeAssessmentSubmissions.add(submissionKey);
   try {
     return await submitDesktopQuestion({
-      engine,
       isPackaged: app.isPackaged,
-      clientVersion: app.getVersion(),
-      engineVersion: LOCAL_ENGINE_VERSION,
       request,
     });
   } finally {
@@ -265,10 +262,7 @@ ipcMain.handle("codeclash:daily-submit", async (event, request) => {
   activeAssessmentSubmissions.add(submissionKey);
   try {
     return await submitDesktopDailyQuestion({
-      engine,
       isPackaged: app.isPackaged,
-      clientVersion: app.getVersion(),
-      engineVersion: LOCAL_ENGINE_VERSION,
       request,
     });
   } finally {

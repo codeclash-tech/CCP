@@ -104,7 +104,7 @@ flowchart TD
     B --> Schedulers
 ```
 
-- **Client layer**: React SPA (web) and an Electron desktop client. Both talk to the same authenticated REST API; the desktop adds local-execution grants where the client runs code locally but only server-finalized results are trusted.
+- **Client layer**: React SPA (web) and an Electron desktop client. Both submit source through the authenticated REST API for authoritative server-side judging; the desktop also provides local execution for immediate Run feedback.
 - **API layer**: Express with a middleware pipeline — request ID → logging → security (Helmet CSP/HSTS, CORS allowlist, tiered rate limiting) → body parsing (1 MB) → input sanitization → routes (JWT auth, RBAC, validation, nonce checks) → secure error handler.
 - **Execution layer**: every judged submission goes through the Secure Code Engine (a separate, isolated service). The backend composes a wrapper program from the question signature, executes per test case, normalizes responses, and sanitizes everything returned to participants. Hidden test cases and expected outputs exist only server-side.
 - **Data layer**: MongoDB collections for users/sessions, battle rooms + submissions, weekly cycles/rosters/submissions, challenges, organizations, learning programs/modules/versions/progress/sessions/purchases/certificates, certificates, audit logs, nonces, violations, editor analytics, and AI usage.
