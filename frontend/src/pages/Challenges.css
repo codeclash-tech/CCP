@@ -171,7 +171,10 @@
 }
 
 .challenge-room-card .cc-card-enter {
-  margin-left: auto;
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  margin-left: 0;
 }
 
 .challenges-battles h2 {
@@ -521,25 +524,11 @@
   color: var(--text-primary);
 }
 
-.challenge-join-key {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 18px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  background: var(--bg-card);
+.challenge-join-once {
+  margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
-}
-
-.challenge-join-key strong {
-  color: var(--color-warning);
-  font-family: var(--font-code, monospace);
-  font-size: 15px;
-  letter-spacing: 0.18em;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .challenge-join-proctoring {

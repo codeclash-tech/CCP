@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import mongoose from "mongoose";
 import BattleRoom from "../src/models/BattleRoom.js";
 import battleRoomRoutes from "../src/routes/battleRoomRoutes.js";
+import BattleRoomSubmission from "../src/models/BattleRoomSubmission.js";
 import {
   getRoomForEdit,
   getRoomJoinInfo,
@@ -9,6 +11,7 @@ import {
   joinRoom,
   updateRoomAllowlist,
 } from "../src/controllers/battleRoomController.js";
+import { executionService } from "../src/services/executionService.js";
 
 function responseRecorder() {
   return {
@@ -99,22 +102,27 @@ test("room join details expose only the team size and room schedule", async () =
   assert.equal("expectedOutput" in res.body.room, false);
 });
 
-test("room join accepts any team roster up to the creator's maximum", async () => {
+test("room join accepts a team name and every member name up to the creator's maximum", async () => {
   const room = {
     roomCode: "ABCDE2",
     teamCapacity: 4,
     status: "CLOSED",
   };
   await withRoomQueryMock(room, async () => {
-    for (const teammateNames of [[], ["Alex"], ["Alex", "Sam"], ["Alex", "Sam", "Jo"]]) {
+    for (const memberNames of [
+      ["Coder"],
+      ["Coder", "Alex"],
+      ["Coder", "Alex", "Sam"],
+      ["Coder", "Alex", "Sam", "Jo"],
+    ]) {
       const res = responseRecorder();
       await joinRoom(
         {
           body: {
             roomCode: "ABCDE2",
-            nickname: "Coder",
+            participantName: "Team A",
             teamName: "Team A",
-            teammateNames,
+            memberNames,
           },
           userId: "candidate-id",
           tokenPayload: {},
@@ -135,9 +143,9 @@ test("room join accepts any team roster up to the creator's maximum", async () =
       {
         body: {
           roomCode: "ABCDE2",
-          nickname: "Coder",
+          participantName: "Team A",
           teamName: "Team A",
-          teammateNames: ["Alex", "Sam", "Jo", "Pat"],
+          memberNames: ["Coder", "Alex", "Sam", "Jo", "Pat"],
         },
         userId: "candidate-id",
         tokenPayload: {},
@@ -152,7 +160,7 @@ test("room join accepts any team roster up to the creator's maximum", async () =
     assert.equal(tooManyNames.statusCode, 400);
     assert.equal(
       tooManyNames.body.error,
-      "This room allows up to 3 teammate name(s).",
+      "Enter a team name and a valid name for every team member.",
     );
   });
 
@@ -199,6 +207,137 @@ test("room join accepts any team roster up to the creator's maximum", async () =
       assert.match(missingTeamName.body.error, /team name/i);
     },
   );
+});
+
+test("room join stores the team name and every member under one email reservation", async () => {
+  const roomId = new mongoose.Types.ObjectId();
+  const userId = new mongoose.Types.ObjectId();
+  const questionId = new mongoose.Types.ObjectId();
+  const room = {
+    _id: roomId,
+    roomCode: "ABCDE2",
+    teamCapacity: 4,
+    maxParticipants: 20,
+    participantCount: 0,
+    participants: [],
+    status: "ACTIVE",
+    isActive: true,
+    isDeleted: false,
+    startTime: new Date(Date.now() - 60_000),
+    endTime: new Date(Date.now() + 60_000),
+    questions: [{ _id: questionId, testCases: [{ input: "1", expectedOutput: "1" }] }],
+    toPublicJSON: () => ({ roomCode: "ABCDE2" }),
+  };
+  const originalFindOne = BattleRoom.findOne;
+  const originalFindOneAndUpdate = BattleRoom.findOneAndUpdate;
+  const originalSubmissionFindOne = BattleRoomSubmission.findOne;
+  const originalSubmissionSave = BattleRoomSubmission.prototype.save;
+  const originalWarmUp = executionService.warmUp;
+  let reservationFilter;
+  let reservationUpdate;
+  let savedSubmission;
+
+  BattleRoom.findOne = () => ({ select: async () => room });
+  BattleRoom.findOneAndUpdate = async (filter, update) => {
+    reservationFilter = filter;
+    reservationUpdate = update;
+    return room;
+  };
+  BattleRoomSubmission.findOne = async () => null;
+  BattleRoomSubmission.prototype.save = async function save() {
+    savedSubmission = this;
+    return this;
+  };
+  executionService.warmUp = async () => {};
+
+  try {
+    const res = responseRecorder();
+    await joinRoom(
+      {
+        body: {
+          roomCode: "ABCDE2",
+          participantName: "Team A",
+          teamName: "Team A",
+          memberNames: ["Alex", "Sam", "Jo"],
+        },
+        userId: String(userId),
+        tokenPayload: {},
+        user: {
+          name: "Account Holder",
+          email: "Candidate@Example.com",
+          isVerified: true,
+        },
+      },
+      res,
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.message, "Successfully joined the battle room!");
+    assert.equal(reservationFilter.participants.$ne, "candidate@example.com");
+    assert.deepEqual(reservationUpdate.$addToSet, {
+      participants: "candidate@example.com",
+    });
+    assert.equal(savedSubmission.participantName, "Team A");
+    assert.equal(savedSubmission.teamName, "Team A");
+    assert.deepEqual(savedSubmission.teammateNames, ["Alex", "Sam", "Jo"]);
+  } finally {
+    BattleRoom.findOne = originalFindOne;
+    BattleRoom.findOneAndUpdate = originalFindOneAndUpdate;
+    BattleRoomSubmission.findOne = originalSubmissionFindOne;
+    BattleRoomSubmission.prototype.save = originalSubmissionSave;
+    executionService.warmUp = originalWarmUp;
+  }
+});
+
+test("a verified email cannot reserve a second entry in the same room", async () => {
+  const room = {
+    _id: new mongoose.Types.ObjectId(),
+    roomCode: "ABCDE2",
+    teamCapacity: 1,
+    maxParticipants: 20,
+    participantCount: 1,
+    participants: ["candidate@example.com"],
+    status: "ACTIVE",
+    isActive: true,
+    isDeleted: false,
+    startTime: new Date(Date.now() - 60_000),
+    endTime: new Date(Date.now() + 60_000),
+    questions: [],
+  };
+  const originalFindOne = BattleRoom.findOne;
+  const originalFindOneAndUpdate = BattleRoom.findOneAndUpdate;
+  const originalExists = BattleRoom.exists;
+  const originalSubmissionFindOne = BattleRoomSubmission.findOne;
+
+  BattleRoom.findOne = () => ({ select: async () => room });
+  BattleRoom.findOneAndUpdate = async () => null;
+  BattleRoom.exists = async () => true;
+  BattleRoomSubmission.findOne = async () => null;
+
+  try {
+    const res = responseRecorder();
+    await joinRoom(
+      {
+        body: { roomCode: "ABCDE2", participantName: "Second account" },
+        userId: new mongoose.Types.ObjectId(),
+        tokenPayload: {},
+        user: {
+          name: "Another Account",
+          email: "candidate@example.com",
+          isVerified: true,
+        },
+      },
+      res,
+    );
+
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.error, "This email address has already joined the room.");
+  } finally {
+    BattleRoom.findOne = originalFindOne;
+    BattleRoom.findOneAndUpdate = originalFindOneAndUpdate;
+    BattleRoom.exists = originalExists;
+    BattleRoomSubmission.findOne = originalSubmissionFindOne;
+  }
 });
 
 test("saved room management APIs require authentication and enforce room ownership in handlers", () => {

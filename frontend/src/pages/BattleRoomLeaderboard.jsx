@@ -518,7 +518,7 @@ export default function BattleRoomLeaderboard() {
               ) {
                 navigate("/battle-room/" + roomCode + "/challenge");
               } else {
-                navigate("/battle-room");
+                navigate(isCreator ? "/organisation" : "/challenges");
               }
             }}
             className="btn-secondary"
@@ -527,7 +527,9 @@ export default function BattleRoomLeaderboard() {
             <ArrowLeft size={13} />
             {room && room.status === "ACTIVE"
               ? "Back to Battle"
-              : "Back to Rooms"}
+              : isCreator
+                ? "Back to Organisation"
+                : "Back to Challenges"}
           </button>
         </div>
       </div>
@@ -692,7 +694,7 @@ export default function BattleRoomLeaderboard() {
             }}
           >
             <div style={{ textAlign: "center" }}>Rank</div>
-            <div>Nickname</div>
+            <div>Team / participant</div>
             <div style={{ textAlign: "right" }}>Score</div>
             <div style={{ textAlign: "center" }}>Solved</div>
             <div style={{ textAlign: "center" }}>Run clicks</div>

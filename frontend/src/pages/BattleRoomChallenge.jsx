@@ -418,7 +418,7 @@ export default function BattleRoomChallenge() {
 
   const exitChallenge = () => {
     setProctorEnabled(false);
-    navigate("/battle-room", { replace: true });
+    navigate("/challenges", { replace: true });
   };
 
   const activeRoomId = room?._id;
@@ -856,9 +856,9 @@ export default function BattleRoomChallenge() {
         <button
           className="btn-primary"
           type="button"
-          onClick={() => navigate("/battle-room", { replace: true })}
+          onClick={() => navigate("/challenges", { replace: true })}
         >
-          Back to Battle Room
+          Back to Challenges
         </button>
       </main>
     );
@@ -1426,11 +1426,11 @@ export default function BattleRoomChallenge() {
                 <Trophy size={14} /> View Leaderboard
               </button>
               <button
-                onClick={() => navigate("/battle-room")}
+                onClick={() => navigate("/challenges")}
                 className="btn-secondary"
                 style={{ padding: "10px 24px" }}
               >
-                Back to Rooms
+                Back to Challenges
               </button>
             </div>
           </div>

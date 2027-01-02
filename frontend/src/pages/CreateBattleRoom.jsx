@@ -471,16 +471,18 @@ export default function CreateBattleRoom() {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
 
-      const data = editing
-        ? await updateRoom(roomCode, payload)
-        : await createRoom(payload);
+      if (editing) {
+        await updateRoom(roomCode, payload);
+      } else {
+        await createRoom(payload);
+      }
       if (!editing) localStorage.removeItem(draftKey);
-      navigate("/battle-room", {
+      navigate("/", {
         replace: true,
         state: {
-          activeTab: "my-rooms",
-          createdRoomCode:
-            data.room?.roomCode || data.roomCode || data.roomKey || roomCode,
+          successNotice: editing
+            ? "Challenge updated successfully."
+            : "Challenge created successfully.",
         },
       });
     } catch (err) {
@@ -1092,7 +1094,7 @@ export default function CreateBattleRoom() {
           </button>
         </div>
         <div style={{ display: "flex", gap: 12 }}>
-          <button onClick={() => navigate("/battle-room")} className="btn-secondary" style={{ padding: "10px 24px", fontSize: 13 }}>
+          <button onClick={() => navigate("/organisation")} className="btn-secondary" style={{ padding: "10px 24px", fontSize: 13 }}>
             Cancel
           </button>
           {currentStep < STEPS.length - 1 ? (

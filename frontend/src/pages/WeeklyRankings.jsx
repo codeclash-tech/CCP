@@ -283,7 +283,7 @@ export default function WeeklyRankings() {
             <div className="weekly-ranking-empty">
               <h2>No active Battle Rooms</h2>
               <p>Battle Room leaderboards are available while their rooms are running.</p>
-              <Link to="/battle-room">Browse Battle Rooms</Link>
+              <Link to="/challenges">Browse Challenges</Link>
             </div>
           ) : (
             <div className="weekly-rankings-layout">

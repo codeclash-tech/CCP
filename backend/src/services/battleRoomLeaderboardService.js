@@ -38,7 +38,11 @@ export async function getBattleRoomLeaderboard(roomCode, userId) {
     return {
       rank: getRoomRank(submissions, index),
       userId: user._id || submission.userId,
-      name: submission.participantName || user.name || "Participant",
+      name:
+        submission.teamName ||
+        submission.participantName ||
+        user.name ||
+        "Participant",
       totalScore: Number(submission.totalScore) || 0,
       solvedCount: (submission.questionResults || []).filter(
         (result) => result.status === "ACCEPTED",

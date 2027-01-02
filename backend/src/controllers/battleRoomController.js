@@ -1867,8 +1867,10 @@ export async function joinRoom(req, res) {
   try {
     const {
       roomCode,
+      participantName: rawParticipantName,
       nickname: rawNickname,
       teamName: rawTeamName,
+      memberNames: rawMemberNames,
       teammateNames: rawTeammateNames = [],
     } = req.body;
     const userId = req.userId;
@@ -1883,24 +1885,24 @@ export async function joinRoom(req, res) {
     }
     const normalizedRoomCode = roomCode.trim().toUpperCase();
 
-    if (typeof rawNickname !== "string") {
-      return res.status(400).json({ error: "A participant nickname is required." });
-    }
-    const nickname = rawNickname.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-    if (!nickname || nickname.length > 60) {
-      return res.status(400).json({ error: "Nickname must contain 1 to 60 characters." });
-    }
+    const rawDisplayName =
+      typeof rawParticipantName === "string" ? rawParticipantName : rawNickname;
+    const validNameList = (names, maximum) =>
+      Array.isArray(names) &&
+      names.length <= maximum &&
+      names.every(
+        (memberName) =>
+          typeof memberName === "string" &&
+          memberName.replace(/[\u0000-\u001f\u007f]/g, "").trim().length > 0 &&
+          memberName.replace(/[\u0000-\u001f\u007f]/g, "").trim().length <= 60,
+      );
     if (
-      !Array.isArray(rawTeammateNames) ||
-      rawTeammateNames.length > 4 ||
-      rawTeammateNames.some(
-        (name) =>
-          typeof name !== "string" ||
-          !name.replace(/[\u0000-\u001f\u007f]/g, "").trim() ||
-          name.replace(/[\u0000-\u001f\u007f]/g, "").trim().length > 60,
-      )
+      !validNameList(rawTeammateNames, 4) ||
+      (rawMemberNames !== undefined && !validNameList(rawMemberNames, 5))
     ) {
-      return res.status(400).json({ error: "Provide valid teammate names (up to 60 characters each)." });
+      return res.status(400).json({
+        error: "Provide valid team member names (up to 60 characters each).",
+      });
     }
     if (
       !userId ||
@@ -1925,25 +1927,38 @@ export async function joinRoom(req, res) {
         .status(404)
         .json({ error: "Battle room not found. Check the key and try again." });
     }
-    const teammateNames = rawTeammateNames.map((name) =>
-      name.replace(/[\u0000-\u001f\u007f]/g, "").trim(),
-    );
-    const maxTeammates = Math.max(0, (room.teamCapacity || 1) - 1);
-    if (teammateNames.length > maxTeammates) {
-      return res.status(400).json({
-        error: `This room allows up to ${maxTeammates} teammate name(s).`,
-      });
-    }
     const teamName =
       typeof rawTeamName === "string"
         ? rawTeamName.replace(/[\u0000-\u001f\u007f]/g, "").trim()
         : "";
+    const isTeamRoom = (room.teamCapacity || 1) > 1;
+    const displayName =
+      typeof rawDisplayName === "string"
+        ? rawDisplayName.replace(/[\u0000-\u001f\u007f]/g, "").trim()
+        : "";
+    const teammateNames = isTeamRoom
+      ? (rawMemberNames === undefined
+          ? [displayName, ...rawTeammateNames]
+          : rawMemberNames
+        ).map((memberName) =>
+          memberName.replace(/[\u0000-\u001f\u007f]/g, "").trim(),
+        )
+      : [];
     if (
       teamName.length > 60 ||
-      ((room.teamCapacity || 1) > 1 && !teamName)
+      (isTeamRoom &&
+        (!teamName ||
+          teammateNames.length < 1 ||
+          teammateNames.length > room.teamCapacity ||
+          teammateNames.some(
+            (memberName) => !memberName || memberName.length > 60,
+          ))) ||
+      (!isTeamRoom && (!displayName || displayName.length > 60))
     ) {
       return res.status(400).json({
-        error: "A team name of 1 to 60 characters is required for this room.",
+        error: isTeamRoom
+          ? "Enter a team name and a valid name for every team member."
+          : "Your name must contain 1 to 60 characters.",
       });
     }
 
@@ -2005,10 +2020,10 @@ export async function joinRoom(req, res) {
         { new: true },
       );
       if (!reservedRoom) {
-        const emailAlreadyJoined = (room.participants || []).some(
-          (participantEmail) =>
-            participantEmail.toLowerCase() === normalizedEmail,
-        );
+        const emailAlreadyJoined = await BattleRoom.exists({
+          _id: room._id,
+          participants: normalizedEmail,
+        });
         return res.status(400).json({
           error: emailAlreadyJoined
             ? "This email address has already joined the room."
@@ -2020,7 +2035,7 @@ export async function joinRoom(req, res) {
         roomId: room._id,
         userId,
         participantEmail: normalizedEmail,
-        participantName: nickname,
+        participantName: isTeamRoom ? teamName : displayName,
         participantOrganization: organization,
         teamName,
         teammateNames,
@@ -2053,7 +2068,13 @@ export async function joinRoom(req, res) {
     } else if (existingSubmission && existingSubmission.status === "PENDING") {
       await BattleRoomSubmission.updateOne(
         { _id: existingSubmission._id, status: "PENDING" },
-        { $set: { participantName: nickname, teammateNames, teamName } },
+        {
+          $set: {
+            participantName: isTeamRoom ? teamName : displayName,
+            teammateNames,
+            teamName,
+          },
+        },
       );
     }
     warmUpJudgeEngine();
@@ -2359,19 +2380,17 @@ export async function runQuestionSolution(req, res) {
         .json({ error: "No test cases are available for this question." });
     }
 
-    if (!isCreator) {
-      const attemptUpdate = await BattleRoomSubmission.updateOne(
-        {
-          roomId: room._id,
-          userId,
-          status: { $nin: ["DISQUALIFIED", "COMPLETED"] },
-          "questionResults.questionId": question._id,
-        },
-        { $inc: { "questionResults.$.runAttempts": 1 } },
-      );
-      if (!attemptUpdate.matchedCount) {
-        return res.status(403).json({ error: "Your battle submission is no longer active." });
-      }
+    const attemptUpdate = await BattleRoomSubmission.updateOne(
+      {
+        roomId: room._id,
+        userId,
+        status: { $nin: ["DISQUALIFIED", "COMPLETED"] },
+        "questionResults.questionId": question._id,
+      },
+      { $inc: { "questionResults.$.runAttempts": 1 } },
+    );
+    if (!attemptUpdate.matchedCount && !isCreator) {
+      return res.status(403).json({ error: "Your battle submission is no longer active." });
     }
 
     let executionResult;
@@ -2482,9 +2501,7 @@ export async function recordQuestionRunAttempt(req, res) {
     if (!questionExists) {
       return res.status(404).json({ error: "Question not found in this room." });
     }
-    if (String(room.createdBy) === String(req.userId)) {
-      return res.status(200).json({ counted: false });
-    }
+    const isCreator = String(room.createdBy) === String(req.userId);
     if (!isCodeExecutionAllowed(room)) {
       const windowState = getRoomWindowState(room);
       return res.status(403).json(buildBlockedRoomPayload(room, windowState));
@@ -2498,10 +2515,10 @@ export async function recordQuestionRunAttempt(req, res) {
       },
       { $inc: { "questionResults.$.runAttempts": 1 } },
     );
-    if (!updated.matchedCount) {
+    if (!updated.matchedCount && !isCreator) {
       return res.status(403).json({ error: "You have not joined this active battle." });
     }
-    return res.status(200).json({ counted: true });
+    return res.status(200).json({ counted: Boolean(updated.matchedCount) });
   } catch (error) {
     console.error("Record Battle Room run attempt error:", error.message);
     return res.status(500).json({ error: "Could not record this run attempt." });
@@ -3418,7 +3435,7 @@ export async function getLeaderboardByRoomCodePublic(req, res) {
 
     const leaderboard = rankedSubmissions.map((sub, index) => ({
       rank: getRoomRank(rankedSubmissions, index),
-      name: sub.participantName || sub.userId?.name || "Unknown",
+      name: sub.teamName || sub.participantName || sub.userId?.name || "Unknown",
       teamName: (sub.teamName || "").trim(),
       organization: getLeaderboardOrganization(sub),
       totalScore: sub.totalScore,

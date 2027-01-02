@@ -174,6 +174,8 @@ export const joinRoom = (roomCode, participant = {}) =>
   api
     .post("/battle-rooms/join", {
       roomCode,
+      participantName: participant.participantName,
+      memberNames: participant.memberNames,
       nickname: participant.nickname,
       teamName: participant.teamName,
       teammateNames: participant.teammateNames,

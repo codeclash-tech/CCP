@@ -5,6 +5,7 @@ import {
   Route,
   Navigate,
   useLocation,
+  useNavigate,
   useParams,
   Link,
 } from "react-router-dom";
@@ -30,7 +31,6 @@ import {
 } from "./roleAccess";
 
 const Home = lazy(() => import("../pages/Home"));
-const BattleRoom = lazy(() => import("../pages/BattleRoom"));
 const CreateBattleRoom = lazy(() => import("../pages/CreateBattleRoom"));
 const BattleRoomChallenge = lazy(() => import("../pages/BattleRoomChallenge"));
 const BattleRoomLeaderboard = lazy(
@@ -306,10 +306,49 @@ function UnauthenticatedOnlyPage({ mode }) {
 
 function DashboardRoute() {
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const successNotice = location.state?.successNotice;
+    if (typeof successNotice !== "string" || !successNotice.trim()) return;
+    setNotice(successNotice);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timeout = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
   if (getAssessmentRole(user) === ASSESSMENT_ROLES.SUPER_ADMIN) {
     return <Navigate to="/admin" replace />;
   }
-  return <Home />;
+  return (
+    <>
+      {notice && (
+        <div
+          role="status"
+          style={{
+            margin: "16px auto 0",
+            padding: "12px 16px",
+            width: "min(calc(100% - 32px), 1100px)",
+            boxSizing: "border-box",
+            border: "1px solid rgb(52 211 153 / 30%)",
+            borderRadius: 10,
+            background: "rgb(52 211 153 / 10%)",
+            color: "var(--color-success)",
+            fontSize: 13,
+          }}
+        >
+          {notice}
+        </div>
+      )}
+      <Home />
+    </>
+  );
 }
 
 function AuthRouteSkeleton() {
@@ -483,11 +522,7 @@ export default function AppRouter() {
                   ASSESSMENT_ROLES.SUPER_ADMIN,
                 ]}
               >
-                <Navigate
-                  to="/battle-room"
-                  replace
-                  state={{ activeTab: "my-rooms" }}
-                />
+                <Navigate to="/organisation" replace />
               </ProtectedLayout>
             }
           />
@@ -500,11 +535,7 @@ export default function AppRouter() {
                   ASSESSMENT_ROLES.SUPER_ADMIN,
                 ]}
               >
-                <Navigate
-                  to="/battle-room"
-                  replace
-                  state={{ activeTab: "my-rooms" }}
-                />
+                <Navigate to="/organisation" replace />
               </ProtectedLayout>
             }
           />
@@ -598,11 +629,7 @@ export default function AppRouter() {
           />
           <Route
             path="/battle-room"
-            element={
-              <ProtectedLayout>
-                <BattleRoom />
-              </ProtectedLayout>
-            }
+            element={<Navigate to="/challenges" replace />}
           />
           <Route
             path="/profile"

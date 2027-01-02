@@ -160,10 +160,10 @@ export default function Challenges() {
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [joinRoomDetails, setJoinRoomDetails] = useState(null);
   const [joinRoomLoading, setJoinRoomLoading] = useState(false);
-  const [joinNickname, setJoinNickname] = useState("");
+  const [joinKey, setJoinKey] = useState("");
   const [joinTeamName, setJoinTeamName] = useState("");
   const [joinTeamSize, setJoinTeamSize] = useState(1);
-  const [joinTeammateNames, setJoinTeammateNames] = useState([]);
+  const [joinMemberNames, setJoinMemberNames] = useState([""]);
   const [joinError, setJoinError] = useState("");
   const [joining, setJoining] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -221,29 +221,6 @@ export default function Challenges() {
 
   useEffect(() => {
     if (!selectedRoom) return undefined;
-    let active = true;
-    setJoinRoomDetails(null);
-    setJoinRoomLoading(true);
-    setJoinError("");
-    getRoomJoinInfo(selectedRoom.roomCode)
-      .then(({ room }) => {
-        if (active) setJoinRoomDetails(room);
-      })
-      .catch((loadError) => {
-        if (active) {
-          setJoinError(loadError.message || "Could not load challenge details.");
-        }
-      })
-      .finally(() => {
-        if (active) setJoinRoomLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedRoom]);
-
-  useEffect(() => {
-    if (!selectedRoom) return undefined;
     const closeOnEscape = (event) => {
       if (event.key === "Escape" && !joining) setSelectedRoom(null);
     };
@@ -270,15 +247,45 @@ export default function Challenges() {
 
   const openJoinModal = (room) => {
     setSelectedRoom(room);
-    setJoinNickname("");
+    setJoinRoomDetails(null);
+    setJoinKey("");
     setJoinTeamName("");
     setJoinTeamSize(1);
-    setJoinTeammateNames([]);
+    setJoinMemberNames([""]);
     setJoinError("");
   };
 
   const closeJoinModal = () => {
-    if (!joining) setSelectedRoom(null);
+    if (!joining) {
+      setSelectedRoom(null);
+      setJoinRoomDetails(null);
+    }
+  };
+
+  const handleVerifyJoinKey = async (event) => {
+    event.preventDefault();
+    const roomCode = joinKey.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(roomCode)) {
+      setJoinError("Enter the 6-character key shared by the organizer.");
+      return;
+    }
+    setJoinRoomLoading(true);
+    setJoinError("");
+    try {
+      const { room } = await getRoomJoinInfo(roomCode);
+      if (
+        String(room?.roomCode || "").toUpperCase() !==
+        String(selectedRoom.roomCode || "").toUpperCase()
+      ) {
+        setJoinError("That key belongs to a different challenge.");
+        return;
+      }
+      setJoinRoomDetails(room);
+    } catch (loadError) {
+      setJoinError(loadError.message || "Could not verify this challenge key.");
+    } finally {
+      setJoinRoomLoading(false);
+    }
   };
 
   const handleJoinChallenge = async (event) => {
@@ -291,28 +298,32 @@ export default function Challenges() {
       setJoinError("Challenge details are not ready yet.");
       return;
     }
-    const teammateCount = joinTeamSize - 1;
+    const isTeamRoom = (joinRoomDetails.teamCapacity || 1) > 1;
+    const memberCount = isTeamRoom ? joinTeamSize : 1;
     if (
-      !joinNickname.trim() ||
-      (joinRoomDetails.teamCapacity > 1 && !joinTeamName.trim()) ||
-      joinTeammateNames.length !== teammateCount ||
-      joinTeammateNames.some((name) => !name.trim())
+      (isTeamRoom && !joinTeamName.trim()) ||
+      joinMemberNames.length !== memberCount ||
+      joinMemberNames.some((name) => !name.trim())
     ) {
       setJoinError(
-        joinRoomDetails.teamCapacity > 1
-          ? "Enter a nickname, team name, and a name for each teammate."
-          : "Enter your nickname to continue.",
+        isTeamRoom
+          ? "Enter a team name and the name of every team member, including yourself."
+          : "Enter your name to continue.",
       );
       return;
     }
     setJoining(true);
     setJoinError("");
     try {
-      const roomCode = joinRoomDetails.roomCode.toUpperCase();
+      const roomCode = joinKey.trim().toUpperCase();
       await joinRoom(roomCode, {
-        nickname: joinNickname.trim(),
-        teamName: joinTeamName.trim(),
-        teammateNames: joinTeammateNames.map((name) => name.trim()),
+        participantName: isTeamRoom
+          ? joinTeamName.trim()
+          : joinMemberNames[0].trim(),
+        teamName: isTeamRoom ? joinTeamName.trim() : "",
+        memberNames: isTeamRoom
+          ? joinMemberNames.map((name) => name.trim())
+          : [],
       });
       navigate(`/battle-room/${roomCode}/challenge`);
     } catch (joinError) {
@@ -456,7 +467,7 @@ export default function Challenges() {
                           className="cc-card-enter"
                           onClick={() => openJoinModal(room)}
                         >
-                          Join challenge
+                          Join now
                           <ArrowRight size={14} aria-hidden="true" />
                         </button>
                       </div>
@@ -530,16 +541,43 @@ export default function Challenges() {
               </button>
             </header>
 
-            <div className="challenge-join-key">
-              <span>Room key</span>
-              <strong>{joinRoomDetails?.roomCode || selectedRoom.roomCode}</strong>
-            </div>
-
             {joinRoomLoading ? (
               <p className="challenge-join-loading" role="status">
-                Loading room and proctoring details…
+                Verifying challenge key…
               </p>
-            ) : joinRoomDetails ? (
+            ) : !joinRoomDetails ? (
+              <form className="challenge-join-form" onSubmit={handleVerifyJoinKey}>
+                <label>
+                  Challenge key
+                  <input
+                    autoFocus
+                    maxLength={6}
+                    pattern="[A-Za-z0-9]{6}"
+                    value={joinKey}
+                    onChange={(event) => setJoinKey(event.target.value.toUpperCase())}
+                    placeholder="Enter the 6-character key"
+                    autoComplete="off"
+                    required
+                  />
+                </label>
+                <p className="challenge-join-once">
+                  Each verified email can join this challenge once.
+                </p>
+                {joinError && (
+                  <p className="challenge-join-error" role="alert">
+                    {joinError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="challenge-join-submit"
+                  disabled={joinRoomLoading}
+                >
+                  Continue
+                  <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              </form>
+            ) : (
               <>
                 <section className="challenge-join-proctoring">
                   <h3>Proctoring for this challenge</h3>
@@ -557,17 +595,9 @@ export default function Challenges() {
                   </ul>
                 </section>
                 <form className="challenge-join-form" onSubmit={handleJoinChallenge}>
-                  <label>
-                    Nickname
-                    <input
-                      autoFocus
-                      maxLength={60}
-                      value={joinNickname}
-                      onChange={(event) => setJoinNickname(event.target.value)}
-                      placeholder="Name shown on the leaderboard"
-                      required
-                    />
-                  </label>
+                  <p className="challenge-join-once">
+                    Your verified email can enter this challenge once.
+                  </p>
                   {joinRoomDetails.teamCapacity > 1 && (
                     <>
                       <label>
@@ -587,9 +617,9 @@ export default function Challenges() {
                           onChange={(event) => {
                             const size = Number(event.target.value);
                             setJoinTeamSize(size);
-                            setJoinTeammateNames((names) =>
+                            setJoinMemberNames((names) =>
                               Array.from(
-                                { length: size - 1 },
+                                { length: size },
                                 (_, index) => names[index] || "",
                               ),
                             );
@@ -606,28 +636,36 @@ export default function Challenges() {
                         </select>
                         <small>Maximum capacity: {joinRoomDetails.teamCapacity}</small>
                       </label>
-                      {joinTeammateNames.map((name, index) => (
-                        <label key={index}>
-                          Teammate {index + 1}
-                          <input
-                            maxLength={60}
-                            value={name}
-                            onChange={(event) =>
-                              setJoinTeammateNames((names) =>
-                                names.map((current, nameIndex) =>
-                                  nameIndex === index
-                                    ? event.target.value
-                                    : current,
-                                ),
-                              )
-                            }
-                            placeholder={`Teammate ${index + 1} name`}
-                            required
-                          />
-                        </label>
-                      ))}
                     </>
                   )}
+                  {Array.from({
+                    length: joinRoomDetails.teamCapacity > 1 ? joinTeamSize : 1,
+                  }).map((_, index) => (
+                    <label key={index}>
+                      {joinRoomDetails.teamCapacity > 1
+                        ? index === 0
+                          ? "Team member 1 (you)"
+                          : `Team member ${index + 1}`
+                        : "Your name"}
+                      <input
+                        maxLength={60}
+                        value={joinMemberNames[index] || ""}
+                        onChange={(event) =>
+                          setJoinMemberNames((names) =>
+                            names.map((current, nameIndex) =>
+                              nameIndex === index ? event.target.value : current,
+                            ),
+                          )
+                        }
+                        placeholder={
+                          joinRoomDetails.teamCapacity > 1
+                            ? `Enter member ${index + 1} name`
+                            : "Enter your full name"
+                        }
+                        required
+                      />
+                    </label>
+                  ))}
                   {joinError && (
                     <p className="challenge-join-error" role="alert">
                       {joinError}
@@ -642,21 +680,6 @@ export default function Challenges() {
                     <ArrowRight size={15} aria-hidden="true" />
                   </button>
                 </form>
-              </>
-            ) : (
-              <>
-                {joinError && (
-                  <p className="challenge-join-error" role="alert">
-                    {joinError}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  className="challenge-join-secondary"
-                  onClick={() => setSelectedRoom({ ...selectedRoom })}
-                >
-                  Try again
-                </button>
               </>
             )}
           </section>

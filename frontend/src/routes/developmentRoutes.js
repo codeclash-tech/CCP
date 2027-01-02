@@ -14,8 +14,8 @@ export const DEVELOPMENT_ROUTES = {
       "Battle Room and global cycle rankings are retrieved from the backend and refreshed automatically.",
     nextStep:
       "Verify live updates and roster authorization against the configured backend.",
-    relatedPath: "/battle-room",
-    relatedLabel: "View Battle Room results",
+    relatedPath: "/challenges",
+    relatedLabel: "Browse challenges",
   },
   "/settings": {
     title: "Settings",
@@ -30,22 +30,22 @@ export const DEVELOPMENT_ROUTES = {
   "/assessments/edit": {
     title: "Edit Assessment",
     summary:
-      "Use My Rooms to select an owned, upcoming room and open its saved-room editor. Existing questions can be updated, reordered, added, or removed before participation.",
+      "Use Organisation > My Hosted challenges to select an owned, upcoming room and open its saved-room editor.",
     backend:
       "Owner-authorized GET /api/battle-rooms/:roomCode/edit and PUT /api/battle-rooms/:roomCode APIs.",
     nextStep: "The server rejects edits after room start or candidate participation.",
-    relatedPath: "/battle-room",
-    relatedLabel: "Open My Assessments / Rooms",
+    relatedPath: "/organisation",
+    relatedLabel: "Open Organisation",
   },
   "/participants": {
     title: "Participants / Invitations",
     summary:
-      "Open My Rooms and choose Manage candidates for a room to view participants and update its email allowlist.",
+      "Open Organisation > My Hosted challenges to manage candidates and update a room's email allowlist.",
     backend:
       "Owner-authorized room participant and allowlist APIs; candidate admission is checked server-side during join.",
     nextStep: "Existing participants retain access to their started submission when an allowlist is subsequently changed.",
-    relatedPath: "/battle-room",
-    relatedLabel: "Open My Assessments / Rooms",
+    relatedPath: "/organisation",
+    relatedLabel: "Open Organisation",
   },
   "/admin": {
     title: "Global Challenge",

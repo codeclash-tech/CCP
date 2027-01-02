@@ -2876,6 +2876,11 @@ canvas {
   white-space: nowrap;
 }
 
+.role-navigation-caption {
+  margin: 0 10px 20px;
+  line-height: 1.5;
+}
+
 .role-navigation-mobile-toggle {
   display: none;
   flex: 0 0 auto;

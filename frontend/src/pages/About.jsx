@@ -228,7 +228,7 @@ export default function About() {
               </li>
             </ul>
             {isDesktop ? (
-              <Link to="/battle-room" className="about-card-link">
+              <Link to="/challenges" className="about-card-link">
                 Find a battle <ArrowRight size={15} />
               </Link>
             ) : (

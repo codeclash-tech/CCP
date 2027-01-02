@@ -291,7 +291,7 @@ export default function Profile() {
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          padding: 18px 0 14px;
+          padding: 18px 30px 14px;
           border-bottom: 1px solid var(--border-color);
         }
 
@@ -451,6 +451,10 @@ export default function Profile() {
           .profile-hero-inner {
             padding: 24px 20px 22px;
             gap: 18px;
+          }
+          .profile-card-head {
+            padding-right: 20px;
+            padding-left: 20px;
           }
           .profile-card-body {
             padding-left: 20px;

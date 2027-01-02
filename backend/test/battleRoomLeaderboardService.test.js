@@ -47,7 +47,7 @@ test("leaderboard counts Run clicks across questions, excluding submit attempts"
               {
                 questionId: "question-2",
                 status: "PENDING",
-                runAttempts: 0,
+                runAttempts: 2,
                 submitAttempts: 1,
               },
             ],
@@ -59,20 +59,20 @@ test("leaderboard counts Run clicks across questions, excluding submit attempts"
 
   try {
     const data = await getBattleRoomLeaderboard("abc123", "participant-id");
-    assert.equal(data.leaderboard[0].name, "Code nickname");
+    assert.equal(data.leaderboard[0].name, "Team Alpha");
     assert.equal("teamName" in data.leaderboard[0], false);
     assert.equal("teammateNames" in data.leaderboard[0], false);
     assert.equal("participantEmail" in data.leaderboard[0], false);
     assert.equal(data.leaderboard[0].solvedCount, 1);
-    assert.equal(data.leaderboard[0].totalRunAttempts, 3);
+    assert.equal(data.leaderboard[0].totalRunAttempts, 5);
     assert.deepEqual(
       data.leaderboard[0].attemptsByQuestion.map(({ attempts }) => attempts),
-      [3, 0],
+      [3, 2],
     );
     assert.equal(data.leaderboard[0].isCurrentUser, true);
 
     const creatorData = await getBattleRoomLeaderboard("abc123", "creator-id");
-    assert.equal(creatorData.leaderboard[0].name, "Code nickname");
+    assert.equal(creatorData.leaderboard[0].name, "Team Alpha");
     assert.equal("participantEmail" in creatorData.leaderboard[0], false);
   } finally {
     BattleRoom.findOne = originalFindOne;
