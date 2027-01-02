@@ -8,6 +8,7 @@ export default function ProctorGuard({
   challengeLabel = "battle",
   onIntegrityEvent,
   enabled,
+  proctoring = {},
   onExit,
   showIntegrityWarnings = true,
 }) {
@@ -21,6 +22,7 @@ export default function ProctorGuard({
     assessmentType,
     onIntegrityEvent,
     enabled,
+    proctoring,
   });
 
   return (
@@ -130,7 +132,7 @@ export default function ProctorGuard({
         }
       `}</style>
 
-      {enabled && !isFullscreen && (
+      {enabled && proctoring.fullscreen !== false && !isFullscreen && (
         <div className="pg-overlay">
           <div className="pg-modal">
             <button className="pg-exit" type="button" aria-label="Leave challenge" onClick={onExit}>

@@ -58,29 +58,10 @@ import {
   finalizeBattleRoomSubmission,
   wakeBattleRoomVerificationWorker,
 } from "../services/battleRoomVerificationService.js";
+import { getBattleRoomLeaderboard } from "../services/battleRoomLeaderboardService.js";
 
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
-// Tiny in-memory response cache for polling-heavy read endpoints (leaderboard).
-// 100+ participants polling every few seconds would otherwise hammer Mongo.
-// Entries expire after a couple of seconds; correctness is unaffected since the
-// data is only slightly stale for a moment.
-const pollCache = new Map();
-const POLL_CACHE_TTL_MS = 2500;
-function readPollCache(key) {
-  const entry = pollCache.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt < Date.now()) {
-    pollCache.delete(key);
-    return null;
-  }
-  return entry.value;
-}
-function writePollCache(key, value) {
-  // Bound memory: drop everything if an institutional burst grows the map.
-  if (pollCache.size > 500) pollCache.clear();
-  pollCache.set(key, { value, expiresAt: Date.now() + POLL_CACHE_TTL_MS });
-}
 const DESKTOP_CLIENT_VERSION = process.env.COGNICLASH_DESKTOP_VERSION || "1.0.0";
 const DESKTOP_ENGINE_VERSION = process.env.COGNICLASH_ENGINE_VERSION || "1.0.0";
 
@@ -187,6 +168,32 @@ function resolveTestCaseInput(testCase, signature) {
     if (converted.trim() !== "") return converted;
   }
   return typeof testCase?.input === "string" ? testCase.input : "";
+}
+
+const DEFAULT_PROCTORING_SETTINGS = Object.freeze({
+  fullscreen: true,
+  tabSwitch: true,
+  windowBlur: true,
+  copyPaste: true,
+  devTools: true,
+});
+
+function normalizeProctoringSettings(settings) {
+  if (settings === undefined) return { ...DEFAULT_PROCTORING_SETTINGS };
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    throw new TypeError("Proctoring settings must be an object of boolean values.");
+  }
+  const normalized = {};
+  for (const key of Object.keys(DEFAULT_PROCTORING_SETTINGS)) {
+    if (settings[key] !== undefined && typeof settings[key] !== "boolean") {
+      throw new TypeError(`The proctoring setting "${key}" must be true or false.`);
+    }
+    normalized[key] = settings[key] ?? DEFAULT_PROCTORING_SETTINGS[key];
+  }
+  if (Object.keys(settings).some((key) => !Object.hasOwn(DEFAULT_PROCTORING_SETTINGS, key))) {
+    throw new TypeError("The proctoring settings include an unsupported method.");
+  }
+  return normalized;
 }
 
 function getRoomQuestionTestCases(question) {
@@ -446,6 +453,8 @@ export async function finalizeDesktopLocalSubmission(req, res) {
     const result = {
       ...previous,
       revision: (previous.revision || 0) + 1,
+      runAttempts: previous.runAttempts || 0,
+      submitAttempts: (previous.submitAttempts || 0) + 1,
       executionId: transcript.executionId,
       sourceHash,
       executionMode: "DESKTOP_LOCAL",
@@ -744,6 +753,8 @@ export async function createRoom(req, res) {
       description,
       questions,
       maxParticipants,
+      teamCapacity = 1,
+      proctoring,
       scheduledDate,
       scheduledStartTime,
       scheduledEndTime,
@@ -814,6 +825,15 @@ export async function createRoom(req, res) {
       return res
         .status(400)
         .json({ error: "Maximum participants must be a positive whole number." });
+    }
+    if (!Number.isInteger(teamCapacity) || teamCapacity < 1 || teamCapacity > 5) {
+      return res.status(400).json({ error: "Participants per team must be from 1 to 5." });
+    }
+    let normalizedProctoring;
+    try {
+      normalizedProctoring = normalizeProctoringSettings(proctoring);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
     }
 
     const calendarScheduleProvided = Boolean(
@@ -1014,6 +1034,8 @@ export async function createRoom(req, res) {
       status: "UPCOMING",
       isScheduled: true,
       maxParticipants: maxParticipants || 100,
+      teamCapacity,
+      proctoring: normalizedProctoring,
       moderationAction,
       allowLeaderboard,
       allowReuse,
@@ -1271,6 +1293,8 @@ export async function updateRoom(req, res) {
       description,
       questions,
       maxParticipants,
+      teamCapacity = room.teamCapacity || 1,
+      proctoring,
       startDate,
       endDate,
       timezone,
@@ -1299,6 +1323,15 @@ export async function updateRoom(req, res) {
       return res.status(400).json({
         error: "Maximum participants must be a whole number no lower than the current participant count.",
       });
+    }
+    if (!Number.isInteger(teamCapacity) || teamCapacity < 1 || teamCapacity > 5) {
+      return res.status(400).json({ error: "Participants per team must be from 1 to 5." });
+    }
+    let normalizedProctoring;
+    try {
+      normalizedProctoring = normalizeProctoringSettings(proctoring);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
     }
     if (!["OPEN", "ALLOWLIST"].includes(candidateAccess)) {
       return res.status(400).json({ error: "candidateAccess must be OPEN or ALLOWLIST." });
@@ -1429,6 +1462,8 @@ export async function updateRoom(req, res) {
     room.description = typeof description === "string" ? description : "";
     room.questions = processedQuestions;
     room.maxParticipants = maxParticipants;
+    room.teamCapacity = teamCapacity;
+    room.proctoring = normalizedProctoring;
     room.candidateAccess = candidateAccess;
     room.allowedEmails = normalizedAllowedEmails;
     room.moderationAction = moderationAction;
@@ -1790,9 +1825,51 @@ export async function getRoomByCode(req, res) {
   }
 }
 
+export async function getRoomJoinInfo(req, res) {
+  const { roomCode } = req.params;
+  if (typeof roomCode !== "string" || !/^[A-Z0-9]{6}$/i.test(roomCode)) {
+    return res.status(400).json({ error: "A valid room key is required." });
+  }
+  try {
+    const room = await BattleRoom.findOne({
+      roomCode: roomCode.toUpperCase(),
+      isActive: true,
+      isDeleted: false,
+    }).select("roomCode title teamCapacity proctoring status startTime endTime timezone");
+    if (!room) {
+      return res.status(404).json({ error: "Battle room not found." });
+    }
+    return res.status(200).json({
+      room: {
+        roomCode: room.roomCode,
+        title: room.title,
+        teamCapacity: room.teamCapacity || 1,
+        proctoring: room.proctoring || {
+          fullscreen: true,
+          tabSwitch: true,
+          windowBlur: true,
+          copyPaste: true,
+          devTools: true,
+        },
+        status: room.computeCurrentStatus(),
+        startTime: room.startTime,
+        endTime: room.endTime,
+        timezone: room.timezone || "UTC",
+      },
+    });
+  } catch (error) {
+    console.error("Get Battle Room join info error:", error.message);
+    return res.status(500).json({ error: "Could not load Battle Room join details." });
+  }
+}
+
 export async function joinRoom(req, res) {
   try {
-    const { roomCode, teamName: rawTeamName } = req.body;
+    const {
+      roomCode,
+      nickname: rawNickname,
+      teammateNames: rawTeammateNames,
+    } = req.body;
     const userId = req.userId;
     const name = req.user?.name;
     const organization = getOrganizationProfileName(req.user) || "Unspecified";
@@ -1805,16 +1882,24 @@ export async function joinRoom(req, res) {
     }
     const normalizedRoomCode = roomCode.trim().toUpperCase();
 
-    // Team name is optional. Validate length/characters when supplied.
-    let teamName = "";
-    if (rawTeamName !== undefined && rawTeamName !== null) {
-      if (typeof rawTeamName !== "string") {
-        return res.status(400).json({ error: "Team name must be text." });
-      }
-      teamName = rawTeamName.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-      if (teamName.length > 60) {
-        return res.status(400).json({ error: "Team name must be 60 characters or fewer." });
-      }
+    if (typeof rawNickname !== "string") {
+      return res.status(400).json({ error: "A participant nickname is required." });
+    }
+    const nickname = rawNickname.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+    if (!nickname || nickname.length > 60) {
+      return res.status(400).json({ error: "Nickname must contain 1 to 60 characters." });
+    }
+    if (
+      !Array.isArray(rawTeammateNames) ||
+      rawTeammateNames.length > 4 ||
+      rawTeammateNames.some(
+        (name) =>
+          typeof name !== "string" ||
+          !name.replace(/[\u0000-\u001f\u007f]/g, "").trim() ||
+          name.replace(/[\u0000-\u001f\u007f]/g, "").trim().length > 60,
+      )
+    ) {
+      return res.status(400).json({ error: "Provide valid teammate names (up to 60 characters each)." });
     }
     if (
       !userId ||
@@ -1838,6 +1923,14 @@ export async function joinRoom(req, res) {
       return res
         .status(404)
         .json({ error: "Battle room not found. Check the key and try again." });
+    }
+    const teammateNames = rawTeammateNames.map((name) =>
+      name.replace(/[\u0000-\u001f\u007f]/g, "").trim(),
+    );
+    if (teammateNames.length !== Math.max(0, (room.teamCapacity || 1) - 1)) {
+      return res.status(400).json({
+        error: `This room requires exactly ${Math.max(0, (room.teamCapacity || 1) - 1)} teammate name(s).`,
+      });
     }
 
     // Authoritative schedule gate: a participant may only join inside the
@@ -1913,9 +2006,10 @@ export async function joinRoom(req, res) {
         roomId: room._id,
         userId,
         participantEmail: normalizedEmail,
-        participantName: String(name).trim(),
+        participantName: nickname,
         participantOrganization: organization,
-        teamName,
+        teamName: "",
+        teammateNames,
         questionResults: room.questions.map((q) => ({
           questionId: q._id,
           questionTitle: q.title,
@@ -1942,11 +2036,10 @@ export async function joinRoom(req, res) {
         );
         throw error;
       }
-    } else if (existingSubmission && teamName && existingSubmission.status === "PENDING") {
-      // Allow a participant who hasn't started yet to set/refresh their team name.
+    } else if (existingSubmission && existingSubmission.status === "PENDING") {
       await BattleRoomSubmission.updateOne(
         { _id: existingSubmission._id, status: "PENDING" },
-        { $set: { teamName } },
+        { $set: { participantName: nickname, teammateNames, teamName: "" } },
       );
     }
     warmUpJudgeEngine();
@@ -2150,9 +2243,9 @@ export async function prepareDesktopSubmission(req, res) {
 /**
  * STATELESS RUN
  * POST /api/battle-rooms/:roomCode/run
- * - Read-only wrt the database (uses .lean() everywhere).
+ * - Persists only the participant's per-question run-attempt counter.
  * - Fetches the question's test cases, calls the engine, returns results.
- * - Persists NOTHING.
+ * - Does not persist source code or execution output.
  */
 export async function runQuestionSolution(req, res) {
   try {
@@ -2252,6 +2345,21 @@ export async function runQuestionSolution(req, res) {
         .json({ error: "No test cases are available for this question." });
     }
 
+    if (!isCreator) {
+      const attemptUpdate = await BattleRoomSubmission.updateOne(
+        {
+          roomId: room._id,
+          userId,
+          status: { $nin: ["DISQUALIFIED", "COMPLETED"] },
+          "questionResults.questionId": question._id,
+        },
+        { $inc: { "questionResults.$.runAttempts": 1 } },
+      );
+      if (!attemptUpdate.matchedCount) {
+        return res.status(403).json({ error: "Your battle submission is no longer active." });
+      }
+    }
+
     let executionResult;
     if (question.signature && question.signature.name) {
       executionResult = await executeComposedQuestion(
@@ -2292,27 +2400,40 @@ export async function runQuestionSolution(req, res) {
       expectedOutput: r.expectedOutput ?? "",
       error: r.error ?? "",
     }));
-    const passed = runResults.length
-      ? runResults.filter(
+    const firstFailedIndex = runResults.findIndex(
+      (result) => result.status !== "PASSED" && result.status !== "ACCEPTED",
+    );
+    const participantResults = firstFailedIndex === -1
+      ? runResults
+      : runResults.slice(0, firstFailedIndex + 1);
+    const firstFailure = firstFailedIndex === -1
+      ? null
+      : runResults[firstFailedIndex];
+    const passed = participantResults.length
+      ? participantResults.filter(
       (r) => r.status === "PASSED" || r.status === "ACCEPTED",
         ).length
       : Math.min(testCases.length, executionResult.passed || 0);
-    const failed = runResults.length
-      ? runResults.filter(
-      (r) => r.status !== "PASSED" && r.status !== "ACCEPTED",
-        ).length
-      : Math.min(testCases.length - passed, executionResult.failed || 0);
+    const failed = firstFailure
+      ? 1
+      : Math.min(1, executionResult.failed || 0);
 
     return res.status(200).json({
       status: executionResult.status,
       passed,
       failed,
       total: executionResult.total || testCases.length,
-      output: executionResult.output ?? "",
-      error: executionResult.error ?? "",
+      output: firstFailure
+        ? firstFailure.output ?? ""
+        : executionResult.output ?? "",
+      error: firstFailure
+        ? firstFailure.error ?? ""
+        : runResults.length
+          ? ""
+          : executionResult.error ?? "",
       executionTime: executionResult.executionTime ?? 0,
       memoryUsed: executionResult.memoryUsed ?? 0,
-      results: runResults,
+      results: participantResults,
     });
   } catch (error) {
     const message =
@@ -2320,6 +2441,56 @@ export async function runQuestionSolution(req, res) {
       "Secure Code Engine is currently unavailable. Please try again in a few moments.";
     console.error("Run question solution error:", message);
     return res.status(502).json({ error: message });
+  }
+}
+
+export async function recordQuestionRunAttempt(req, res) {
+  const { roomCode } = req.params;
+  const { questionId } = req.body || {};
+  if (
+    typeof roomCode !== "string" ||
+    !/^[A-Z0-9]{6}$/i.test(roomCode) ||
+    typeof questionId !== "string" ||
+    !/^[a-f\d]{24}$/i.test(questionId)
+  ) {
+    return res.status(400).json({ error: "A valid room code and question ID are required." });
+  }
+  try {
+    const room = await BattleRoom.findOne({
+      roomCode: roomCode.toUpperCase(),
+      isActive: true,
+      isDeleted: false,
+    }).select("_id createdBy questions startTime endTime status");
+    if (!room) return res.status(404).json({ error: "Battle room not found." });
+    const questionExists = room.questions.some(
+      (question) => String(question._id) === questionId,
+    );
+    if (!questionExists) {
+      return res.status(404).json({ error: "Question not found in this room." });
+    }
+    if (String(room.createdBy) === String(req.userId)) {
+      return res.status(200).json({ counted: false });
+    }
+    if (!isCodeExecutionAllowed(room)) {
+      const windowState = getRoomWindowState(room);
+      return res.status(403).json(buildBlockedRoomPayload(room, windowState));
+    }
+    const updated = await BattleRoomSubmission.updateOne(
+      {
+        roomId: room._id,
+        userId: req.userId,
+        status: { $nin: ["DISQUALIFIED", "COMPLETED"] },
+        "questionResults.questionId": questionId,
+      },
+      { $inc: { "questionResults.$.runAttempts": 1 } },
+    );
+    if (!updated.matchedCount) {
+      return res.status(403).json({ error: "You have not joined this active battle." });
+    }
+    return res.status(200).json({ counted: true });
+  } catch (error) {
+    console.error("Record Battle Room run attempt error:", error.message);
+    return res.status(500).json({ error: "Could not record this run attempt." });
   }
 }
 
@@ -2633,6 +2804,8 @@ export async function submitQuestionSolution(req, res) {
       questionId: question._id,
       questionTitle: question.title,
       revision: (previousQuestionResult.revision || 0) + 1,
+      runAttempts: previousQuestionResult.runAttempts || 0,
+      submitAttempts: (previousQuestionResult.submitAttempts || 0) + 1,
       ...(desktopNonce ? { executionGrantNonce: desktopNonce } : {}),
       code,
       language: lang,
@@ -2989,107 +3162,13 @@ export async function endTest(req, res) {
 
 export async function getRoomLeaderboard(req, res) {
   try {
-    const { roomCode } = req.params;
-    const userId = req.userId;
-
-    const room = await BattleRoom.findOne({
-      roomCode: roomCode.toUpperCase(),
-      isActive: true,
-      isDeleted: false,
-    });
-    if (!room) {
-      return res.status(404).json({ error: "Battle room not found." });
-    }
-
-    const isCreator = room.createdBy.toString() === userId.toString();
-    if (
-      !isCreator &&
-      !(await BattleRoomSubmission.exists({ roomId: room._id, userId }))
-    ) {
-      return res.status(403).json({
-        error: "Join this battle to view its leaderboard.",
-      });
-    }
-    const cacheKey = `leaderboard:${room.roomCode}:${isCreator ? "creator" : "participant"}`;
-    const cached = readPollCache(cacheKey);
-    if (cached) {
-      const leaderboard = cached.leaderboard.map((row) => ({
-        ...row,
-        isCurrentUser: String(row.userId) === String(userId),
-      }));
-      return res.status(200).json({
-        room: cached.room,
-        leaderboard,
-        isCreator,
-        isActive: cached.isActive,
-        hasEnded: cached.hasEnded,
-      });
-    }
-    const submissions = await BattleRoomSubmission.find({
-      roomId: room._id,
-      status: { $in: RANKED_SUBMISSION_STATUSES },
-    })
-      .populate(
-        "userId",
-        isCreator ? "name email organization" : "name organization",
-      )
-      .lean();
-    const totalTestCases = countRoomTestCases(room.questions);
-    const rankedSubmissions = submissions.filter((submission) =>
-      isBattleRoomRankedEligible(submission, totalTestCases),
-    );
-    sortRoomSubmissions(rankedSubmissions);
-    const leaderboard = rankedSubmissions.map((sub, index) => {
-      const totalTime = getRoomSubmissionTime(sub);
-      const submissionUserId = sub.userId?._id || sub.userId;
-      return {
-        rank: getRoomRank(rankedSubmissions, index),
-        userId: submissionUserId,
-        name: sub.participantName || sub.userId?.name || "Unknown",
-        teamName: (sub.teamName || "").trim(),
-        organization: getLeaderboardOrganization(sub),
-        totalScore: sub.totalScore,
-        totalPassed: sub.totalPassed,
-        totalFailed: sub.totalFailed,
-        totalQuestions: sub.totalQuestions,
-        totalTestCases,
-        status: sub.status,
-        submittedAt: sub.submittedAt,
-        timeToSolve: totalTime,
-        isCurrentUser: false,
-        ...(isCreator
-          ? {
-              email: sub.userId?.email || "",
-              disqualifyReason: sub.disqualifyReason || null,
-              moderationFlags: sub.moderationFlags || [],
-              flagCount: (sub.moderationFlags || []).length,
-              completedEarly: sub.codingBehavior?.completedEarly || false,
-            }
-          : {}),
-      };
-    });
-    const roomJson = room.toLeaderboardJSON();
-    const payload = {
-      room: roomJson,
-      leaderboard,
-      isActive: room.status === "ACTIVE",
-      hasEnded: room.status === "CLOSED",
-    };
-    writePollCache(cacheKey, payload);
-
-    return res.status(200).json({
-      room: payload.room,
-      leaderboard: leaderboard.map((row) => ({
-        ...row,
-        isCurrentUser: String(row.userId) === String(userId),
-      })),
-      isCreator,
-      isActive: payload.isActive,
-      hasEnded: payload.hasEnded,
-    });
+    const data = await getBattleRoomLeaderboard(req.params.roomCode, req.userId);
+    return res.status(200).json(data);
   } catch (error) {
     console.error("Get battle room leaderboard error:", error.message);
-    return res.status(500).json({ error: "Failed to get leaderboard." });
+    return res.status(error.status || 500).json({
+      error: error.status ? error.message : "Failed to get leaderboard.",
+    });
   }
 }
 
@@ -3453,6 +3532,56 @@ export async function getJoinedRooms(req, res) {
   } catch (error) {
     console.error("Get joined rooms error:", error.message);
     return res.status(500).json({ error: "Failed to get joined rooms." });
+  }
+}
+
+export async function getDiscoverableRooms(req, res) {
+  try {
+    const now = new Date();
+    const rooms = await BattleRoom.find({
+      isActive: true,
+      isDeleted: false,
+      candidateAccess: "OPEN",
+      status: { $ne: "CLOSED" },
+      $or: [
+        { endDate: { $gt: now } },
+        { endDate: null, endTime: { $gt: now } },
+        { endDate: null, endTime: null },
+      ],
+    })
+      .select(
+        "roomCode title description createdBy startDate endDate startTime endTime timezone status createdAt timeLimit timeLimitUnit participantCount maxParticipants teamCapacity questions._id",
+      )
+      .populate("createdBy", "organization")
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    return res.status(200).json({
+      rooms: rooms.map((room) => ({
+        id: String(room._id),
+        roomCode: room.roomCode,
+        title: room.title,
+        description: room.description || "",
+        organization: room.createdBy?.organization || "Organisation",
+        status: room.status,
+        startDate: room.startDate || room.startTime,
+        endDate: room.endDate || room.endTime,
+        timezone: room.timezone || "UTC",
+        timeLimit: room.timeLimit,
+        timeLimitUnit: room.timeLimitUnit,
+        participantCount: room.participantCount || 0,
+        maxParticipants: room.maxParticipants,
+        teamCapacity: room.teamCapacity || 1,
+        questionCount: room.questions?.length || 0,
+        createdAt: room.createdAt,
+      })),
+    });
+  } catch (error) {
+    console.error("Get discoverable battle rooms error:", error.message);
+    return res
+      .status(500)
+      .json({ error: "Could not load organisation challenges." });
   }
 }
 

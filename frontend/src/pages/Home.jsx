@@ -89,34 +89,6 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="desktop-dashboard-section" aria-labelledby="desktop-battle-title">
-          <div className="desktop-dashboard-section-heading">
-            <div>
-              <p className="product-eyebrow">CHOOSE YOUR NEXT MOVE</p>
-              <h2 id="desktop-battle-title">Choose your next evaluation</h2>
-            </div>
-            <p>Practice solo or bring your team into the competition.</p>
-          </div>
-          <div className="desktop-dashboard-quick-links">
-            <Link className="desktop-dashboard-quick-link" to="/battle-room">
-              <span className="desktop-dashboard-icon"><Swords size={20} /></span>
-              <span>
-                <strong>Battles</strong>
-                <small>Join a private team evaluation.</small>
-              </span>
-              <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-            <Link className="desktop-dashboard-quick-link" to="/battle-room/create">
-              <span className="desktop-dashboard-icon"><PlusCircle size={20} /></span>
-              <span>
-                <strong>Create a Battle</strong>
-                <small>Set up challenges and invite others.</small>
-              </span>
-              <ArrowRight size={17} aria-hidden="true" />
-            </Link>
-          </div>
-        </section>
-
       </main>
     );
   }
@@ -661,7 +633,7 @@ export default function Home() {
         <div className="home-hero-content">
           <div className="home-eyebrow">
             <Swords size={15} />
-            <span>CogniClash · SKILL EVALUATION · AN AMUX PRODUCT</span>
+            <span>Cogniclash · SKILL EVALUATION · AN AMUX PRODUCT</span>
           </div>
 
           <h1>
@@ -671,7 +643,7 @@ export default function Home() {
           </h1>
 
           <p className="home-hero-description">
-            CogniClash is the evaluation platform of AMUX. Run structured
+            Cogniclash is the evaluation platform of AMUX. Run structured
             assessments, host team challenges, and track progress with clear
             results — built for hiring, education, and professional development.
           </p>
@@ -765,7 +737,7 @@ export default function Home() {
       <section>
         <div className="home-section-heading">
           <div>
-            <h2>What you can do with CogniClash</h2>
+            <h2>What you can do with Cogniclash</h2>
             <p>
               One system to author, run, and evaluate skill challenges — and
               turn every attempt into a result you can trust.

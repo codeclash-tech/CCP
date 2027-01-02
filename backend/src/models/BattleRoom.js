@@ -233,6 +233,19 @@ const battleRoomSchema = new mongoose.Schema(
       type: Number,
       default: 100,
     },
+    teamCapacity: {
+      type: Number,
+      min: 1,
+      max: 5,
+      default: 1,
+    },
+    proctoring: {
+      fullscreen: { type: Boolean, default: true },
+      tabSwitch: { type: Boolean, default: true },
+      windowBlur: { type: Boolean, default: true },
+      copyPaste: { type: Boolean, default: true },
+      devTools: { type: Boolean, default: true },
+    },
     moderationAction: {
       type: String,
       enum: ["FLAG", "DISQUALIFY"],
@@ -462,6 +475,8 @@ battleRoomSchema.methods.toEditJSON = function () {
     endTime: this.endTime,
     participantCount: this.participantCount,
     maxParticipants: this.maxParticipants,
+    teamCapacity: this.teamCapacity || 1,
+    proctoring: this.proctoring?.toObject?.() || this.proctoring || {},
     expiresAt: this.expiresAt,
     createdAt: this.createdAt,
   };
@@ -491,6 +506,8 @@ battleRoomSchema.methods.toPublicJSON = function () {
     scheduledEndTime: this.scheduledEndTime,
     participantCount: this.participantCount,
     maxParticipants: this.maxParticipants,
+    teamCapacity: this.teamCapacity || 1,
+    proctoring: this.proctoring?.toObject?.() || this.proctoring || {},
     createdAt: this.createdAt,
   };
 };

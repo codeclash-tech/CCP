@@ -4,6 +4,7 @@ import BattleRoom from "../src/models/BattleRoom.js";
 import battleRoomRoutes from "../src/routes/battleRoomRoutes.js";
 import {
   getRoomForEdit,
+  getRoomJoinInfo,
   getRoomParticipants,
   updateRoomAllowlist,
 } from "../src/controllers/battleRoomController.js";
@@ -73,9 +74,34 @@ test("another creator cannot modify a room's candidate allowlist", async () => {
   assert.equal(res.statusCode, 403);
 });
 
+test("room join details expose only the team size and room schedule", async () => {
+  const res = responseRecorder();
+  await withRoomQueryMock(
+    {
+      roomCode: "ABCDE2",
+      title: "Algorithms",
+      teamCapacity: 3,
+      proctoring: { fullscreen: false },
+      startTime: new Date("2027-01-02T03:00:00.000Z"),
+      endTime: new Date("2027-01-02T04:00:00.000Z"),
+      timezone: "UTC",
+      computeCurrentStatus: () => "ACTIVE",
+    },
+    async () => {
+      await getRoomJoinInfo({ params: { roomCode: "ABCDE2" } }, res);
+    },
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.room.teamCapacity, 3);
+  assert.equal(res.body.room.status, "ACTIVE");
+  assert.equal("questions" in res.body.room, false);
+  assert.equal("expectedOutput" in res.body.room, false);
+});
+
 test("saved room management APIs require authentication and enforce room ownership in handlers", () => {
   for (const [method, path] of [
     ["get", "/:roomCode/edit"],
+    ["get", "/:roomCode/join-info"],
     ["put", "/:roomCode"],
     ["get", "/:roomCode/participants"],
     ["put", "/:roomCode/allowlist"],

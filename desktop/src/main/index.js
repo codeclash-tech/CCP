@@ -92,7 +92,7 @@ function requireTrustedSender(event) {
   const senderUrl = event.senderFrame?.url || "";
   if (!isTrustedRendererUrl(senderUrl)) {
     console.error("Rejected desktop IPC sender URL:", senderUrl);
-    throw new Error("This desktop operation is available only to the CodeClash application.");
+    throw new Error("This desktop operation is available only to the Cogniclash application.");
   }
 }
 
@@ -129,7 +129,7 @@ async function createMainWindow() {
   });
 
   mainWindow.webContents.on("preload-error", (_event, preloadPath, error) => {
-    console.error(`Failed to load the CodeClash preload (${preloadPath}):`, error);
+    console.error(`Failed to load the Cogniclash preload (${preloadPath}):`, error);
   });
   mainWindow.webContents.session.setPermissionCheckHandler(
     (webContents, permission, _origin, details) =>
@@ -282,7 +282,7 @@ ipcMain.handle("codeclash:challenge-mode", (event, enabled) => {
     throw new TypeError("Challenge mode must be enabled or disabled.");
   }
   if (!mainWindow || mainWindow.isDestroyed()) {
-    throw new Error("The CodeClash application window is unavailable.");
+    throw new Error("The Cogniclash application window is unavailable.");
   }
 
   if (enabled) {
@@ -299,7 +299,7 @@ ipcMain.handle("codeclash:challenge-mode", (event, enabled) => {
 ipcMain.handle("codeclash:window-is-maximized", (event) => {
   requireTrustedSender(event);
   if (!mainWindow || mainWindow.isDestroyed()) {
-    throw new Error("The CodeClash application window is unavailable.");
+    throw new Error("The Cogniclash application window is unavailable.");
   }
   return mainWindow.isMaximized();
 });
@@ -307,7 +307,7 @@ ipcMain.handle("codeclash:window-is-maximized", (event) => {
 ipcMain.handle("codeclash:window-control", (event, action) => {
   requireTrustedSender(event);
   if (!mainWindow || mainWindow.isDestroyed()) {
-    throw new Error("The CodeClash application window is unavailable.");
+    throw new Error("The Cogniclash application window is unavailable.");
   }
 
   switch (action) {
@@ -361,7 +361,7 @@ app.on("before-quit", (event) => {
     .catch(async (error) => {
       await dialog.showMessageBox({
         type: "error",
-        title: "CodeClash could not stop cleanly",
+        title: "Cogniclash could not stop cleanly",
         message: error.message,
       });
       shutdownComplete = true;
@@ -382,7 +382,7 @@ app.on("second-instance", () => {
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     createMainWindow().catch((error) => {
-      dialog.showErrorBox("Unable to open CodeClash", error.message);
+      dialog.showErrorBox("Unable to open Cogniclash", error.message);
       app.quit();
     });
   }
@@ -403,15 +403,15 @@ app.whenReady()
         type: "warning",
         title: "Code execution unavailable",
         message:
-          "Code execution is temporarily unavailable. Restart CodeClash to try again, or contact support if the issue continues.",
+          "Code execution is temporarily unavailable. Restart Cogniclash to try again, or contact support if the issue continues.",
         buttons: ["Continue"],
       });
     }
     await createMainWindow();
   })
   .catch((error) => {
-    console.error("CodeClash startup failed:", error);
-    dialog.showErrorBox("CodeClash could not start", "Please restart CodeClash. If the problem continues, contact support.");
+    console.error("Cogniclash startup failed:", error);
+    dialog.showErrorBox("Cogniclash could not start", "Please restart Cogniclash. If the problem continues, contact support.");
     stopApplication()
       .catch((stopError) => console.error("Failed to stop the local engine:", stopError))
       .finally(() => app.quit());

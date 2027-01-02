@@ -231,7 +231,7 @@ export default function AuthPage({ mode }) {
     <main
       className={`auth-page${isDesktop ? " desktop-auth-page" : ""}${!isDesktop ? " web-auth-page" : ""}`}
       style={{
-        minHeight: isDesktop ? "100%" : "100dvh",
+        minHeight: "100%",
         display: "grid",
         placeItems: "center",
         padding: isDesktop ? 24 : "clamp(18px, 5vw, 48px)",

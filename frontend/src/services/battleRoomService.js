@@ -1,4 +1,7 @@
-import api, { getFreshAccessTokenForDesktopSubmission } from "./api";
+import api, {
+  getFreshAccessToken,
+  getFreshAccessTokenForDesktopSubmission,
+} from "./api";
 import {
   executeQuestionTestCasesLocally,
   submitQuestionLocally,
@@ -82,13 +85,100 @@ export const startRoom = (roomCode) =>
 export const getRoomByCode = (roomCode) =>
   api.get(`/battle-rooms/${roomCode}`).then((r) => r.data);
 
-export const joinRoom = (roomCode, teamName = "") =>
+export const getRoomJoinInfo = (roomCode) =>
+  api.get(`/battle-rooms/${roomCode}/join-info`).then((r) => r.data);
+
+export function connectRoomLeaderboard(roomCode, { onData, onError, onOpen }) {
+  const socketUrl = new URL(API_BASE_URL);
+  socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
+  socketUrl.pathname = `${socketUrl.pathname.replace(/\/+$/, "")}/battle-rooms/leaderboard-live`;
+  let socket = null;
+  let disposed = false;
+  let reportedError = false;
+  let retryDelay = 1000;
+  let retryTimer = null;
+  const reportError = (error) => {
+    if (disposed || reportedError) return;
+    reportedError = true;
+    onError?.(error);
+  };
+
+  const retry = () => {
+    if (disposed || retryTimer) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      openConnection();
+    }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 30000);
+  };
+
+  const openConnection = async () => {
+    let token;
+    try {
+      token = await getFreshAccessToken();
+    } catch (error) {
+      reportError(error);
+      retry();
+      return;
+    }
+    if (disposed) return;
+    if (typeof WebSocket !== "function") {
+      reportError(new Error("WebSocket is not available in this environment."));
+      return;
+    }
+    try {
+      socket = new WebSocket(socketUrl);
+    } catch (error) {
+      reportError(error);
+      retry();
+      return;
+    }
+    socket.addEventListener("open", () => {
+      socket.send(JSON.stringify({ type: "authenticate", roomCode, token }));
+      onOpen?.();
+    });
+    socket.addEventListener("message", (event) => {
+      let message;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        reportError(new Error("Received an invalid live leaderboard update."));
+        socket.close(1002, "Invalid leaderboard update");
+        return;
+      }
+      if (message.type === "leaderboard") {
+        reportedError = false;
+        retryDelay = 1000;
+        onData?.(message.data);
+      } else if (message.type === "error") {
+        reportError(new Error(message.message));
+      }
+    });
+    socket.addEventListener("error", () => {
+      reportError(new Error("Live leaderboard connection failed."));
+    });
+    socket.addEventListener("close", () => {
+      if (disposed) return;
+      reportError(new Error("Live leaderboard disconnected."));
+      retry();
+    });
+  };
+
+  openConnection();
+
+  return () => {
+    disposed = true;
+    clearTimeout(retryTimer);
+    socket?.close();
+  };
+}
+
+export const joinRoom = (roomCode, participant = {}) =>
   api
     .post("/battle-rooms/join", {
       roomCode,
-      ...(teamName && String(teamName).trim()
-        ? { teamName: String(teamName).trim() }
-        : {}),
+      nickname: participant.nickname,
+      teammateNames: participant.teammateNames,
     })
     .then((r) => r.data);
 
@@ -134,7 +224,9 @@ export const runSolution = ({ roomCode, questionId, code, language, question }) 
     typeof window !== "undefined" &&
     typeof window.codeClashDesktop?.engine?.execute === "function"
   ) {
-    return executeQuestionTestCasesLocally({ question, code, language });
+    return api
+      .post(`/battle-rooms/${roomCode}/run-attempt`, { questionId })
+      .then(() => executeQuestionTestCasesLocally({ question, code, language }));
   }
 
   return api
@@ -179,6 +271,9 @@ export const getMyRooms = () =>
 
 export const getJoinedRooms = () =>
   api.get("/battle-rooms/joined-rooms").then((r) => r.data);
+
+export const getDiscoverableRooms = () =>
+  api.get("/battle-rooms/discoverable").then((r) => r.data);
 
 export const disqualifySubmission = (roomCode, data) =>
   api.post(`/battle-rooms/${roomCode}/disqualify`, data).then((r) => r.data);

@@ -10,7 +10,15 @@ export default function useProctorGuard({
   assessmentType,
   onIntegrityEvent,
   enabled = true,
+  proctoring = {},
 }) {
+  const methods = {
+    fullscreen: proctoring?.fullscreen !== false,
+    tabSwitch: proctoring?.tabSwitch !== false,
+    windowBlur: proctoring?.windowBlur !== false,
+    copyPaste: proctoring?.copyPaste !== false,
+    devTools: proctoring?.devTools !== false,
+  };
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState("");
   const [warning, setWarning] = useState(null);
@@ -179,21 +187,26 @@ export default function useProctorGuard({
       );
       setIsFullscreen(isFs);
       if (!isFs) {
-        recordIntegrityEvent("FULLSCREEN_EXIT", "Exited fullscreen mode");
+        if (methods.fullscreen) {
+          recordIntegrityEvent("FULLSCREEN_EXIT", "Exited fullscreen mode");
+        }
       }
     };
 
     const handleVisibilityChange = () => {
-      if (document.hidden) {
+      if (methods.tabSwitch && document.hidden) {
         recordIntegrityEvent("TAB_SWITCH", "Tab switch detected");
       }
     };
 
     const handleWindowBlur = () => {
-      recordIntegrityEvent("WINDOW_BLUR", "Window focus lost");
+      if (methods.windowBlur) {
+        recordIntegrityEvent("WINDOW_BLUR", "Window focus lost");
+      }
     };
 
     const handleCopy = (event) => {
+      if (!methods.copyPaste) return;
       if (event.target?.closest?.(".monaco-editor")) return;
       // Explicit copy controls (marked with data-ccp-copy) are legitimate
       // author/participant actions — let them through and don't flag them.
@@ -203,29 +216,36 @@ export default function useProctorGuard({
     };
 
     const handlePaste = (event) => {
+      if (!methods.copyPaste) return;
       if (event.target?.closest?.(".monaco-editor")) return;
       event.preventDefault();
       recordIntegrityEvent("PASTE_ATTEMPT", "Paste action outside editor detected");
     };
 
     const handleCut = (event) => {
+      if (!methods.copyPaste) return;
       if (event.target?.closest?.(".monaco-editor")) return;
       event.preventDefault();
     };
 
-    const handleContextMenu = (event) => event.preventDefault();
+    const handleContextMenu = (event) => {
+      if (methods.copyPaste) event.preventDefault();
+    };
 
     const handleSelectStart = (event) => {
+      if (!methods.copyPaste) return;
       if (event.target?.closest?.(".monaco-editor")) return;
       event.preventDefault();
     };
 
     const handleKeyDown = (event) => {
+      if (!methods.devTools && !methods.copyPaste) return;
       if (
-        event.key === "F12" ||
+        (methods.devTools && event.key === "F12") ||
         ((event.ctrlKey || event.metaKey) &&
           event.shiftKey &&
-          ["I", "J"].includes(event.key.toUpperCase()))
+          ["I", "J"].includes(event.key.toUpperCase()) &&
+          methods.devTools)
       ) {
         event.preventDefault();
         event.stopPropagation();
@@ -236,6 +256,7 @@ export default function useProctorGuard({
       const isInEditor = event.target?.closest?.(".monaco-editor");
       const isCopyControl = event.target?.closest?.("[data-ccp-copy]");
       if (
+        methods.copyPaste &&
         (event.ctrlKey || event.metaKey) &&
         ["c", "v", "x"].includes(event.key.toLowerCase()) &&
         !isInEditor &&
@@ -250,40 +271,53 @@ export default function useProctorGuard({
         }
       }
 
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "u") {
+      if (
+        methods.devTools &&
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "u"
+      ) {
         event.preventDefault();
         event.stopPropagation();
         recordIntegrityEvent("KEYBOARD_SHORTCUT", "View source shortcut detected");
       }
     };
 
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
-    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
-    document.addEventListener("mozfullscreenchange", handleFullscreenChange);
-    document.addEventListener("MSFullscreenChange", handleFullscreenChange);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    const onDesktopFocusChanged =
-      window.codeClashDesktop?.window?.onAssessmentFocusChanged;
+    if (methods.fullscreen) {
+      document.addEventListener("fullscreenchange", handleFullscreenChange);
+      document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
+      document.addEventListener("mozfullscreenchange", handleFullscreenChange);
+      document.addEventListener("MSFullscreenChange", handleFullscreenChange);
+    }
+    if (methods.tabSwitch) {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+    const onDesktopFocusChanged = methods.windowBlur
+      ? window.codeClashDesktop?.window?.onAssessmentFocusChanged
+      : null;
     const removeDesktopFocusListener =
       typeof onDesktopFocusChanged === "function"
         ? onDesktopFocusChanged((isFocused) => {
             if (!isFocused) {
               recordIntegrityEvent(
                 "WINDOW_BLUR",
-                "CogniClash desktop app moved to the background",
+                "Cogniclash desktop app moved to the background",
               );
             }
           })
         : null;
-    if (!removeDesktopFocusListener) {
+    if (methods.windowBlur && !removeDesktopFocusListener) {
       window.addEventListener("blur", handleWindowBlur);
     }
-    document.addEventListener("copy", handleCopy, true);
-    document.addEventListener("paste", handlePaste, true);
-    document.addEventListener("cut", handleCut, true);
-    document.addEventListener("contextmenu", handleContextMenu);
-    document.addEventListener("selectstart", handleSelectStart, true);
-    document.addEventListener("keydown", handleKeyDown, true);
+    if (methods.copyPaste) {
+      document.addEventListener("copy", handleCopy, true);
+      document.addEventListener("paste", handlePaste, true);
+      document.addEventListener("cut", handleCut, true);
+      document.addEventListener("contextmenu", handleContextMenu);
+      document.addEventListener("selectstart", handleSelectStart, true);
+    }
+    if (methods.devTools || methods.copyPaste) {
+      document.addEventListener("keydown", handleKeyDown, true);
+    }
 
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
@@ -293,7 +327,7 @@ export default function useProctorGuard({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (removeDesktopFocusListener) {
         removeDesktopFocusListener();
-      } else {
+      } else if (methods.windowBlur) {
         window.removeEventListener("blur", handleWindowBlur);
       }
       document.removeEventListener("copy", handleCopy, true);
@@ -303,7 +337,15 @@ export default function useProctorGuard({
       document.removeEventListener("selectstart", handleSelectStart, true);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [enabled, recordIntegrityEvent]);
+  }, [
+    enabled,
+    methods.copyPaste,
+    methods.devTools,
+    methods.fullscreen,
+    methods.tabSwitch,
+    methods.windowBlur,
+    recordIntegrityEvent,
+  ]);
 
   return {
     isFullscreen:

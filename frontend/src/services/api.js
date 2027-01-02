@@ -236,3 +236,7 @@ export async function getFreshAccessTokenForDesktopSubmission() {
   }
   return accessToken;
 }
+
+export async function getFreshAccessToken() {
+  return getFreshAccessTokenForDesktopSubmission();
+}

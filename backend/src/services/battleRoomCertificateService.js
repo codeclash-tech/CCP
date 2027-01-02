@@ -21,6 +21,13 @@ function normalizedCertificateData(data) {
     rank: Math.max(1, Number(data.rank) || 1),
     totalParticipants: Math.max(1, Number(data.totalParticipants) || 1),
     totalScore: Math.max(0, Number(data.totalScore) || 0),
+    teammateNames: Array.isArray(data.teammateNames)
+      ? data.teammateNames
+          .filter((name) => typeof name === "string")
+          .map((name) => name.trim().slice(0, 60))
+          .filter(Boolean)
+          .slice(0, 4)
+      : [],
     completedAt: new Date(data.completedAt || Date.now()).toISOString(),
   };
 }
@@ -78,6 +85,7 @@ export function streamBattleRoomCertificateData(data, response) {
     challengeName: certificate.roomTitle,
     rank: certificate.rank,
     totalParticipants: certificate.totalParticipants,
+    teammateNames: certificate.teammateNames,
     completedAt: certificate.completedAt,
   }, response);
 }

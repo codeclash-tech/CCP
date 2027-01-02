@@ -1,8 +1,8 @@
-# CodeClash Platform and Desktop Application
+# Cogniclash Platform and Desktop Application
 
 ## 1. Purpose and scope
 
-CodeClash is a coding-assessment platform for candidates, organization
+Cogniclash is a coding-assessment platform for candidates, organization
 participants, assessment creators, and administrators. It combines:
 
 - A React web application and a Windows Electron desktop application.
@@ -14,7 +14,7 @@ participants, assessment creators, and administrators. It combines:
 
 The desktop app is the primary installable product, but it is not a standalone
 or offline replacement for the platform's backend. Users sign in to the
-configured CodeClash API; authoritative assessment state and final scores are
+configured Cogniclash API; authoritative assessment state and final scores are
 server-owned. The web app and desktop app share the React renderer and most of
 the same API contracts.
 
@@ -611,7 +611,7 @@ secret strength/separation, and email settings.
 | Variable | Use |
 |---|---|
 | `JAVA_HOME` | Java 21 JDK for development and the `jlink` release-runtime build |
-| `CODECLASH_API_URL` | Optional build-time packaged API base URL; defaults to the hosted CodeClash API |
+| `CODECLASH_API_URL` | Optional build-time packaged API base URL; defaults to the hosted Cogniclash API |
 | `CODECLASH_RENDERER_URL` | Development-only Electron renderer URL |
 | `VITE_API_URL` | Frontend development or build-time API base URL |
 

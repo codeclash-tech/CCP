@@ -124,7 +124,7 @@ export async function downloadAttemptReportPdf(req, res) {
     res.set({
       "Content-Type": "application/pdf",
       "Content-Disposition":
-        `attachment; filename="CogniClash-evaluation-report.pdf"`,
+        `attachment; filename="Cogniclash-evaluation-report.pdf"`,
     });
     return res.status(200).send(pdf);
   } catch (error) {

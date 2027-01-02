@@ -1,4 +1,4 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
 export default function Navbar() {
@@ -8,7 +8,7 @@ export default function Navbar() {
     <header className="app-navbar">
       <div className="app-navbar-brand-group">
         <Link to="/" className="app-navbar-brand">
-          <span>CogniClash</span>
+          <span>Cogniclash</span>
         </Link>
       </div>
       {!user && (

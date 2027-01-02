@@ -10,16 +10,14 @@ export const ROLE_NAVIGATION = {
   [ASSESSMENT_ROLES.CANDIDATE]: [
     { path: "/", label: "Dashboard", icon: LayoutDashboard },
     { path: "/challenges", label: "Challenges", icon: CalendarDays },
-    { path: "/learning", label: "Thrive", icon: BookOpen },
   ],
   [ASSESSMENT_ROLES.ORGANIZATION_USER]: [
     { path: "/", label: "Dashboard", icon: LayoutDashboard },
     { path: "/challenges", label: "Challenges", icon: CalendarDays },
-    { path: "/learning", label: "Thrive", icon: BookOpen },
     { path: "/organisation", label: "Organisation", icon: Building2 },
   ],
   [ASSESSMENT_ROLES.SUPER_ADMIN]: [
-  { path: "/admin", label: "Daily Challenge", icon: CalendarDays },
+    { path: "/admin", label: "Daily Challenge", icon: CalendarDays },
     { path: "/admin/organisations", label: "Organisations", icon: Building2 },
     { path: "/admin/learning", label: "Thrive", icon: BookOpen },
   ],

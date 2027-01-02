@@ -9,7 +9,6 @@ import {
   Pencil,
   X,
   ShieldCheck,
-  Mail,
   Building2,
   CalendarDays,
   Sparkles,
@@ -146,9 +145,10 @@ export default function Profile() {
       <style>{`
         .profile-page {
           width: 100%;
-          min-height: calc(100vh - 64px);
-          padding: 28px var(--page-gutter, 24px) 56px;
+          min-height: calc(100dvh - var(--app-shell-topbar-height, 0px) - 64px);
+          padding: 16px var(--page-gutter, 24px);
           display: flex;
+          align-items: center;
           justify-content: center;
           color: var(--text-primary);
           box-sizing: border-box;
@@ -156,9 +156,7 @@ export default function Profile() {
         }
 
         .profile-shell {
-          width: min(100%, 860px);
-          display: grid;
-          gap: 20px;
+          width: min(100%, 820px);
         }
 
         /* Hero banner */
@@ -295,21 +293,12 @@ export default function Profile() {
           gap: 9px;
         }
 
-        /* Content card */
-        .profile-card {
-          border: 1px solid var(--border-color);
-          border-radius: 18px;
-          background: var(--bg-elevated);
-          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
-          overflow: hidden;
-        }
-
         .profile-card-head {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          padding: 18px 24px;
+          padding: 18px 0 14px;
           border-bottom: 1px solid var(--border-color);
         }
 
@@ -327,14 +316,15 @@ export default function Profile() {
         }
 
         .profile-card-body {
-          padding: 22px 24px 26px;
+          padding: 0 30px 24px;
         }
 
         .profile-details {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 14px;
           margin: 0;
+          padding-top: 18px;
         }
 
         .profile-detail {
@@ -496,10 +486,9 @@ export default function Profile() {
             padding: 24px 20px 22px;
             gap: 18px;
           }
-          .profile-card-head,
           .profile-card-body {
-            padding-left: 18px;
-            padding-right: 18px;
+            padding-left: 20px;
+            padding-right: 20px;
           }
           .profile-details {
             grid-template-columns: 1fr;
@@ -564,12 +553,6 @@ export default function Profile() {
                   <ShieldCheck size={12} aria-hidden="true" />
                   {verified ? "Verified account" : "Unverified account"}
                 </span>
-                {displayOrganization && (
-                  <span className="profile-chip">
-                    <Building2 size={12} aria-hidden="true" />
-                    {displayOrganization}
-                  </span>
-                )}
               </div>
             </div>
 
@@ -590,9 +573,6 @@ export default function Profile() {
               )}
             </div>
           </div>
-        </section>
-
-        <section className="profile-card">
           <div className="profile-card-head">
             <h2 className="profile-card-title">
               <Users size={16} aria-hidden="true" />
@@ -611,14 +591,6 @@ export default function Profile() {
 
           <div className="profile-card-body">
             <dl className="profile-details">
-              <div className="profile-detail">
-                <span className="profile-detail-icon">
-                  <Mail size={16} aria-hidden="true" />
-                </span>
-                <dt>Email</dt>
-                <dd>{user?.email || "—"}</dd>
-              </div>
-
               <div className="profile-detail">
                 <span className="profile-detail-icon">
                   <Building2 size={16} aria-hidden="true" />

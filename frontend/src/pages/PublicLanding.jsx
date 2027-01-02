@@ -56,7 +56,7 @@ export default function PublicLanding() {
     if (isMobileDevice()) {
       event.preventDefault();
       setDownloadNotice(
-        "The CogniClash desktop app is available on Windows. Open this page on a desktop computer to download it.",
+        "The Cogniclash desktop app is available on Windows. Open this page on a desktop computer to download it.",
       );
       return;
     }
@@ -73,10 +73,10 @@ export default function PublicLanding() {
         <a
           className="public-landing-brand"
           href="#home"
-          aria-label="CogniClash home"
+          aria-label="Cogniclash home"
           onClick={closeMenu}
         >
-          <span>CogniClash</span>
+          <span>Cogniclash</span>
         </a>
         <div className="public-landing-nav-links">
           <a href="#experience" onClick={closeMenu}>
@@ -158,7 +158,7 @@ export default function PublicLanding() {
             <span>Understand potential.</span>
           </h1>
           <p className="public-landing-description">
-            CogniClash brings structured evaluations into one calm, consistent
+            Cogniclash brings structured evaluations into one calm, consistent
             workspace. Set clear expectations, give people a comfortable way
             to take part, and make better-informed decisions with results you
             can understand.
@@ -186,11 +186,11 @@ export default function PublicLanding() {
 
         <div
           className="public-landing-preview"
-          aria-label="CogniClash app preview"
+          aria-label="Cogniclash app preview"
         >
           <div className="public-landing-preview-topbar">
             <div className="public-landing-preview-brand">
-              <span>CogniClash</span>
+              <span>Cogniclash</span>
             </div>
             <span className="public-landing-preview-status">
               <i /> EVALUATION OVERVIEW
@@ -265,7 +265,7 @@ export default function PublicLanding() {
             <span>From start to outcome.</span>
           </h2>
           <p>
-            CogniClash helps organizations deliver a clear, consistent process
+            Cogniclash helps organizations deliver a clear, consistent process
             for individuals and groups, with a familiar experience across web
             and desktop.
           </p>
@@ -354,7 +354,7 @@ export default function PublicLanding() {
             <h2>Some evaluations are best completed on desktop</h2>
             <p>
               Most of the platform is available right here on the web. When an
-              evaluation requires a supervised environment, CogniClash guides
+              evaluation requires a supervised environment, Cogniclash guides
               participants to its Windows desktop app, using the same account
               and familiar experience.
             </p>
@@ -405,7 +405,7 @@ export default function PublicLanding() {
         <div className="public-landing-footer-top">
           <a className="public-landing-footer-brand" href="#home">
             <span>
-              CogniClash <small>by AMUX</small>
+              Cogniclash <small>by AMUX</small>
             </span>
           </a>
           <nav

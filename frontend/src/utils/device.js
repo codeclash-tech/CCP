@@ -25,7 +25,5 @@ export function isMobileDevice() {
   // NOTE: viewport width is intentionally NOT used. A desktop browser window
   // resized smaller than 1024px (common during exams) must still be allowed to
   // attend and enter fullscreen.
-  return (
-    isPhoneUserAgent || isIpad || isTabletUserAgent || isTouchOnlyDevice
-  );
+  return isPhoneUserAgent || isIpad || isTabletUserAgent || isTouchOnlyDevice;
 }

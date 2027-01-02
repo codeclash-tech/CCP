@@ -30,7 +30,7 @@ export default function DesktopTitleBar() {
     try {
       await window.codeClashDesktop.window.control(action);
     } catch (error) {
-      console.error("Unable to control the CogniClash window:", error);
+      console.error("Unable to control the Cogniclash window:", error);
     }
   };
 
@@ -40,7 +40,7 @@ export default function DesktopTitleBar() {
     <header
       className="desktop-titlebar"
       onDoubleClick={toggleMaximize}
-      aria-label="CogniClash window controls"
+      aria-label="Cogniclash window controls"
     >
       <div className="desktop-titlebar-brand" aria-hidden="true" />
       <div className="desktop-titlebar-actions">
@@ -71,7 +71,7 @@ export default function DesktopTitleBar() {
         <button
           type="button"
           className="desktop-titlebar-button desktop-titlebar-close"
-          aria-label="Close CogniClash"
+          aria-label="Close Cogniclash"
           title="Close"
           onClick={() => controlWindow("close")}
           onDoubleClick={(event) => event.stopPropagation()}

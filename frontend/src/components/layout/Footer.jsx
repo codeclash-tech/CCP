@@ -13,7 +13,7 @@ export default function Footer() {
   const handleDownload = () => {
     if (isMobileDevice()) {
       setDownloadNotice(
-        "The CogniClash desktop app is available on Windows. Open this page on a desktop computer to download it.",
+        "The Cogniclash desktop app is available on Windows. Open this page on a desktop computer to download it.",
       );
       return;
     }
@@ -25,7 +25,7 @@ export default function Footer() {
     <footer className="app-footer">
       <div className="app-footer-copy">
         <span>
-          CogniClash · Evaluation platform by AMUX &copy;{" "}
+          Cogniclash · Evaluation platform by AMUX &copy;{" "}
           {new Date().getFullYear()}
         </span>
       </div>

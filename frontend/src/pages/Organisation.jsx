@@ -56,7 +56,6 @@ export default function Organisation() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("create");
-  const [profile, setProfile] = useState(null);
   const [license, setLicense] = useState(null);
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -71,13 +70,12 @@ export default function Organisation() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [profileResult, roomsResult] = await Promise.allSettled([
+    const [licenseResult, roomsResult] = await Promise.allSettled([
       api.get("/weekly-assessments/organization/profile"),
       getMyRooms(),
     ]);
-    if (profileResult.status === "fulfilled") {
-      setProfile(profileResult.value.data?.organization || null);
-      setLicense(profileResult.value.data?.license || null);
+    if (licenseResult.status === "fulfilled") {
+      setLicense(licenseResult.value.data?.license || null);
     }
     if (roomsResult.status === "fulfilled") {
       setRooms(roomsResult.value.rooms || []);
@@ -142,8 +140,6 @@ export default function Organisation() {
         ),
       )
     : null;
-
-  if (loading) return <PageSkeleton label="Loading organisation" />;
 
   if (selectedRoom) {
     return (
@@ -277,7 +273,7 @@ export default function Organisation() {
           <div className="organisation-create-copy">
             <h2>Create a new battle</h2>
             <p>
-              Build a private CogniClash battle with your own questions, test
+              Build a private Cogniclash battle with your own questions, test
               cases, and schedule. Once created, the battle is published and
               every participant can join with its key.
             </p>
@@ -297,7 +293,7 @@ export default function Organisation() {
           />
           <span className="organisation-create-brand">
             <Brain size={14} aria-hidden="true" />
-            CogniClash
+            Cogniclash
           </span>
         </section>
       )}
@@ -322,7 +318,13 @@ export default function Organisation() {
               <RefreshCw size={14} /> Refresh
             </button>
           </div>
-          {rooms.length === 0 ? (
+          {loading && rooms.length === 0 ? (
+            <PageSkeleton
+              compact
+              label="Loading hosted challenges"
+              rows={2}
+            />
+          ) : rooms.length === 0 ? (
             <p className="my-challenges-empty">
               You haven&apos;t hosted any challenges yet. Create your first
               battle to publish it to participants.

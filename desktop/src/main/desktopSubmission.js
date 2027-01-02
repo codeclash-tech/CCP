@@ -14,7 +14,7 @@ function getApiBaseUrl(rawUrl, isPackaged) {
   try {
     apiUrl = new URL(rawUrl);
   } catch {
-    throw new TypeError("A valid CodeClash API URL is required.");
+    throw new TypeError("A valid Cogniclash API URL is required.");
   }
 
   const isLocalDevelopment =
@@ -33,7 +33,7 @@ function getApiBaseUrl(rawUrl, isPackaged) {
     apiUrl.hash ||
     !apiUrl.pathname.replace(/\/+$/, "").endsWith("/api")
   ) {
-    throw new TypeError("The CodeClash API URL is not an approved endpoint.");
+    throw new TypeError("The Cogniclash API URL is not an approved endpoint.");
   }
   apiUrl.pathname = apiUrl.pathname.replace(/\/+$/, "");
   return apiUrl;
@@ -105,7 +105,7 @@ async function requestJson(fetchImpl, url, accessToken, body, timeoutMs) {
     const message =
       responseBody?.error ||
       responseBody?.message ||
-      `The CodeClash backend returned HTTP ${response.status}.`;
+      `The Cogniclash backend returned HTTP ${response.status}.`;
     const requestId =
       responseBody?.requestId ||
       response.headers?.get?.("x-request-id");
@@ -114,7 +114,7 @@ async function requestJson(fetchImpl, url, accessToken, body, timeoutMs) {
     );
   }
   if (!responseBody || typeof responseBody !== "object") {
-    throw new Error("The CodeClash backend returned an invalid response.");
+    throw new Error("The Cogniclash backend returned an invalid response.");
   }
   return responseBody;
 }
@@ -125,7 +125,7 @@ function normalizeGrant(grant) {
     typeof grant.nonce !== "string" ||
     !/^[a-f\d]{64}$/i.test(grant.nonce)
   ) {
-    throw new Error("The CodeClash backend returned an invalid execution grant.");
+    throw new Error("The Cogniclash backend returned an invalid execution grant.");
   }
 
   return grant.nonce;
@@ -188,7 +188,7 @@ async function submitDesktopLocalResult({
     typeof grant.testCount !== "number" ||
     grant.testCount !== request.testCases.length
   ) {
-    throw new Error("The CodeClash backend returned a mismatched execution grant.");
+    throw new Error("The Cogniclash backend returned a mismatched execution grant.");
   }
 
   const executionStartedAt = Date.now();
@@ -223,7 +223,7 @@ export function submitDesktopQuestion(options) {
     assessmentType: "BATTLE_ROOM",
   }).then((result) => {
     if (!result.questionResult) {
-      throw new Error("The CodeClash backend returned an incomplete submission result.");
+      throw new Error("The Cogniclash backend returned an incomplete submission result.");
     }
     return result;
   });

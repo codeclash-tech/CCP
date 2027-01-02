@@ -14,7 +14,6 @@ export default function StrictAssessment() {
   const { moduleId } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [starting, setStarting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [assessment, setAssessment] = useState(null);
@@ -23,7 +22,6 @@ export default function StrictAssessment() {
   const [remainingSeconds, setRemainingSeconds] = useState(null);
 
   const start = useCallback(async () => {
-    setStarting(true);
     setError("");
     try {
       // strict topics live under the module; the backend picks the module's
@@ -49,7 +47,6 @@ export default function StrictAssessment() {
           "Could not start this assessment.",
       );
     } finally {
-      setStarting(false);
       setLoading(false);
     }
   }, [moduleId]);

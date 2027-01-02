@@ -13,6 +13,13 @@ function normalizedCertificateData(data) {
   return {
     participantName: participantName.slice(0, 160),
     challengeName: challengeName.slice(0, 200),
+    teammateNames: Array.isArray(data?.teammateNames)
+      ? data.teammateNames
+          .filter((name) => typeof name === "string")
+          .map((name) => name.trim().slice(0, 60))
+          .filter(Boolean)
+          .slice(0, 4)
+      : [],
     challengeType: data.challengeType,
     certificateCode: String(data?.certificateCode || "").slice(0, 100),
     rank: Number.isInteger(Number(data.rank)) && Number(data.rank) > 0
@@ -101,6 +108,16 @@ function drawCertificate(document, input) {
   document.strokeColor("#2563eb").lineWidth(0.75)
     .moveTo(250, 243.75).lineTo(650, 243.75)
     .stroke();
+  if (!dailyChallenge && certificate.teammateNames.length > 0) {
+    document.fillColor("#64748b").font("Helvetica").fontSize(8)
+      .text(`Team members: ${certificate.teammateNames.join(", ")}`, 112.5, 248.5, {
+        align: "center",
+        width: 675,
+        height: 12,
+        ellipsis: true,
+        lineBreak: false,
+      });
+  }
 
   document.fillColor("#64748b").font("Helvetica").fontSize(14.25)
     .text(

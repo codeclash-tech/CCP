@@ -42,6 +42,7 @@ export async function refreshBattleRoomCertificateSnapshots(room) {
           rank: rankedById.get(String(submission._id)) || null,
           totalParticipants: rankedSubmissions.length,
           totalTestCases,
+          teammateNames: submission.teammateNames || [],
           completedAt: submission.submittedAt,
         }
       : null;

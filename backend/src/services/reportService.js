@@ -164,7 +164,7 @@ export async function getRoomReportData(roomCode, userId) {
       createdAt: room.createdAt,
       creator: {
         name: room.createdBy?.name || "Organizer",
-        organization: room.createdBy?.organization || "Coding Challenge Platform",
+        organization: room.createdBy?.organization || "Cogniclash",
       },
       questionCount: room.questions.length,
     },
@@ -513,7 +513,7 @@ export async function streamCompleteRoomPDF(roomCode, userId, res) {
       .fontSize(8)
       .font("Helvetica")
       .text(
-        `Coding Challenge Platform  •  Room ${room.roomCode}  •  Page ${i + 1} of ${range.count}`,
+        `Cogniclash  •  Room ${room.roomCode}  •  Page ${i + 1} of ${range.count}`,
         40,
         800,
         { align: "center", width: 515 }
@@ -658,7 +658,7 @@ export async function streamParticipantReportPDF(roomCode, participantId, userId
       .fontSize(8)
       .font("Helvetica")
       .text(
-        `Coding Challenge Platform  •  Candidate Report: ${participant.name}  •  Page ${i + 1} of ${range.count}`,
+        `Cogniclash  •  Candidate Report: ${participant.name}  •  Page ${i + 1} of ${range.count}`,
         40,
         800,
         { align: "center", width: 515 }

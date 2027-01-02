@@ -1,6 +1,6 @@
-# CodeClash Backend
+# Cogniclash Backend
 
-Express API for CodeClash. Requires Node.js 20.19 or newer and MongoDB.
+Express API for Cogniclash. Requires Node.js 20.19 or newer and MongoDB.
 
 ## Local setup
 
@@ -14,6 +14,17 @@ Express API for CodeClash. Requires Node.js 20.19 or newer and MongoDB.
 The health endpoint is `GET /api/health`. It returns HTTP 200 only when MongoDB is connected; otherwise it returns HTTP 503.
 The execution endpoint defaults to `http://localhost:8080/api/v1/execute` in development. The Secure Code Engine is a separate service and must be started independently.
 Packaged desktop Super Admin question creation validates reference solutions with the bundled local engine and sends the generated outputs to the API; web question creation retains backend-side reference execution. Participant submissions remain subject to server-side judging.
+
+Battle Room leaderboards stream over an authenticated WebSocket at
+`/api/battle-rooms/leaderboard-live`. Clients send the access token and room
+code in the first JSON message; the server validates the account and room
+membership before sending periodic leaderboard snapshots. HTTP leaderboard
+loading remains available as a client fallback.
+
+Authenticated participants can load public, unexpired battle listings from
+`GET /api/battle-rooms/discoverable`. The response excludes allowlisted rooms
+and contains listing metadata only; joining still follows the room's normal
+nickname and team-registration flow.
 
 ## Production configuration
 

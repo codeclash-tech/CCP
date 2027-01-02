@@ -27,7 +27,7 @@ function serveBundledMonaco() {
   };
 
   return {
-    name: "codeclash-bundled-monaco",
+    name: "cogniclash-bundled-monaco",
     configureServer(server) {
       server.middlewares.use("/monaco", (request, response, next) => {
         if (request.method !== "GET" && request.method !== "HEAD") {

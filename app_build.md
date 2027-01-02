@@ -1,4 +1,4 @@
-# Build a New CodeClash Windows Installer
+# Build a New Cogniclash Windows Installer
 
 Use these steps to package the latest application changes into a new Windows
 installer (`.exe`). Run the commands from the repository root in PowerShell.
@@ -60,7 +60,7 @@ This command performs the complete packaging workflow:
 When it completes successfully, the installer is:
 
 ```text
-desktop\release\CodeClash Setup.exe
+desktop\release\Cogniclash Setup.exe
 ```
 
 Install and launch this newly generated installer to use the updated desktop
@@ -69,7 +69,7 @@ other computers; distribute the new `.exe` and install it there as needed.
 
 ## Select the backend API
 
-Packaged desktop builds use the hosted CodeClash API by default. To embed a
+Packaged desktop builds use the hosted Cogniclash API by default. To embed a
 different API URL in the installer, set `CODECLASH_API_URL` before packaging:
 
 ```powershell

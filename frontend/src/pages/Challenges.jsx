@@ -6,14 +6,18 @@ import {
   CheckCircle2,
   Brain,
   BookOpen,
+  Building2,
   ListChecks,
   LockKeyhole,
+  Swords,
   Trophy,
   ArrowRight,
   Timer,
+  Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
+import { getDiscoverableRooms } from "../services/battleRoomService";
 import PageSkeleton from "../components/layout/PageSkeleton";
 import { isDesktopRuntime } from "../utils/desktopDownload";
 import {
@@ -38,6 +42,29 @@ function formatDeadline(value) {
         dateStyle: "medium",
         timeStyle: "short",
       });
+}
+
+function getRoomStatus(room, now = Date.now()) {
+  const start = room.startDate || room.startTime;
+  const end = room.endDate || room.endTime;
+  const startMs = start ? new Date(start).getTime() : NaN;
+  const endMs = end ? new Date(end).getTime() : NaN;
+  if (Number.isFinite(startMs) && startMs > now) return "Upcoming";
+  if (room.status === "CLOSED" || (Number.isFinite(endMs) && endMs <= now)) {
+    return "Completed";
+  }
+  return "Live";
+}
+
+function getRoomSchedule(room) {
+  const start = room.startDate || room.startTime;
+  const end = room.endDate || room.endTime;
+  const startMs = start ? new Date(start).getTime() : NaN;
+  if (Number.isFinite(startMs) && startMs > Date.now()) {
+    return `Starts ${formatDeadline(start)}`;
+  }
+  const formattedEnd = formatDeadline(end);
+  return formattedEnd ? `Ends ${formattedEnd}` : "Open now";
 }
 
 export function PremiumChallengeCard({
@@ -108,22 +135,22 @@ export default function Challenges() {
   const isDesktop = isDesktopRuntime();
   const userKey = user?.id || user?._id || user?.email || "user";
   const [daily, setDaily] = useState(null);
-  const [activeRooms, setActiveRooms] = useState([]);
   const [strictAssessments, setStrictAssessments] = useState([]);
+  const [battleRooms, setBattleRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [battleRoomsError, setBattleRoomsError] = useState("");
   const [savedIds, setSavedIds] = useState(() => savedChallengeIds(userKey));
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [dailyResult, roomsResult, strictResult] = await Promise.allSettled(
-        [
+      const [dailyResult, strictResult, battleRoomsResult] =
+        await Promise.allSettled([
           api.get("/weekly-assessments/current"),
-          api.get("/battle-rooms/joined-rooms"),
           api.get("/learning-strict/assessments"),
-        ],
-      );
+          getDiscoverableRooms(),
+        ]);
       if (
         dailyResult.status === "fulfilled" &&
         dailyResult.value.data?.cycle &&
@@ -133,20 +160,17 @@ export default function Challenges() {
       } else {
         setDaily(null);
       }
-      if (roomsResult.status === "fulfilled") {
-        const now = Date.now();
-        setActiveRooms(
-          (roomsResult.value.data.rooms || []).filter((room) => {
-            const end = room.endDate || room.endTime;
-            return (
-              ["ACTIVE", "LIVE", "UPCOMING"].includes(room.status) ||
-              (end && new Date(end).getTime() > now)
-            );
-          }),
-        );
-      }
       if (strictResult.status === "fulfilled") {
         setStrictAssessments(strictResult.value.data.assessments || []);
+      }
+      if (battleRoomsResult.status === "fulfilled") {
+        setBattleRooms(battleRoomsResult.value.rooms || []);
+        setBattleRoomsError("");
+      } else {
+        setBattleRoomsError(
+          battleRoomsResult.reason?.message ||
+            "Could not load organisation challenges.",
+        );
       }
       setError("");
     } catch (loadError) {
@@ -180,10 +204,6 @@ export default function Challenges() {
     return list;
   }, [strictAssessments, savedIds]);
 
-  if (loading) {
-    return <PageSkeleton label="Loading challenges" />;
-  }
-
   return (
     <main className="challenges-page">
       <header className="challenges-header">
@@ -196,12 +216,14 @@ export default function Challenges() {
         </p>
       )}
 
-      {daily ? (
+      {loading ? (
+        <PageSkeleton compact label="Loading today's challenge" rows={1} />
+      ) : daily ? (
         <section
           className="challenges-gold-card"
           role="button"
           tabIndex={0}
-          aria-label="Start Today's CogniClash Challenge"
+          aria-label="Start Today's Cogniclash Challenge"
           onClick={() => navigate("/weekly-assessment")}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
@@ -214,9 +236,9 @@ export default function Challenges() {
           <div className="challenges-gold-content">
             <span className="challenges-gold-badge">
               <LockKeyhole size={15} aria-hidden="true" />
-              TODAY&apos;S CogniClash CHALLENGE
+              TODAY&apos;S Cogniclash CHALLENGE
             </span>
-            <h2>{daily.cycle?.name || "Today's CogniClash Challenge"}</h2>
+            <h2>{daily.cycle?.name || "Today's Cogniclash Challenge"}</h2>
             <p>
               One challenge. One day. Compete against every organisation and
               coder on the platform — the leaderboard resets at midnight.
@@ -250,15 +272,92 @@ export default function Challenges() {
           <LockKeyhole size={26} aria-hidden="true" />
           <h2>No challenge open right now</h2>
           <p>
-            Today&apos;s CogniClash Challenge has not started yet. Check back
+            Today&apos;s Cogniclash Challenge has not started yet. Check back
             when the next challenge opens.
           </p>
         </section>
       )}
 
-      <section className="challenges-battles" style={{ marginTop: 34 }}>
+      <section className="challenges-battles">
+        <h2>Organisation battles</h2>
+        {loading ? (
+          <PageSkeleton
+            compact
+            label="Loading organisation challenges"
+            rows={2}
+          />
+        ) : battleRoomsError ? (
+          <p className="weekly-error" role="alert">
+            {battleRoomsError}
+          </p>
+        ) : battleRooms.length === 0 ? (
+          <p className="challenges-battles-empty">
+            No open organisation battles right now. New public challenges will
+            appear here.
+          </p>
+        ) : (
+          <div className="challenges-battle-grid">
+            {battleRooms.map((room) => {
+              const status = getRoomStatus(room);
+              return (
+                <article
+                  className="cc-card challenge-room-card"
+                  key={room.id || room.roomCode}
+                >
+                  <div className="cc-card-head">
+                    <span className="cc-card-kind">
+                      <Swords size={13} aria-hidden="true" />
+                      Battle room
+                    </span>
+                    <span className="cc-card-chip">{status}</span>
+                  </div>
+                  <h3 className="cc-card-title">{room.title}</h3>
+                  <p className="cc-card-desc">
+                    {room.description ||
+                      "Join this organisation-hosted challenge."}
+                  </p>
+                  <div className="cc-card-meta">
+                    <span className="cc-card-chip">
+                      <Building2 size={12} aria-hidden="true" />
+                      {room.organization || "Organisation"}
+                    </span>
+                    <span className="cc-card-chip">
+                      <Users size={12} aria-hidden="true" />
+                      {room.teamCapacity || 1} per team
+                    </span>
+                    <span className="cc-card-chip">
+                      <BookOpen size={12} aria-hidden="true" />
+                      {room.questionCount || 0} questions
+                    </span>
+                    <span className="cc-card-chip">
+                      <Timer size={12} aria-hidden="true" />
+                      {getRoomSchedule(room)}
+                    </span>
+                    <button
+                      type="button"
+                      className="cc-card-enter"
+                      onClick={() =>
+                        navigate("/battle-room", {
+                          state: { joinRoomCode: room.roomCode },
+                        })
+                      }
+                    >
+                      Join challenge
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="challenges-battles">
         <h2>All challenges</h2>
-        {orderedAssessments.length === 0 ? (
+        {loading ? (
+          <PageSkeleton compact label="Loading challenges" rows={2} />
+        ) : orderedAssessments.length === 0 ? (
           <p className="challenges-battles-empty">
             No challenges are open right now. When your organisation or the AMUX
             team publishes a challenge, it appears here.

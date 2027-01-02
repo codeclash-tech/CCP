@@ -1,7 +1,7 @@
 {
-  "name": "coding-challenge-platform-backend",
+  "name": "cogniclash-backend",
   "version": "1.0.0",
-  "description": "Backend for Daily Assessment and College Leaderboard Platform",
+  "description": "Cogniclash application backend",
   "main": "src/server.js",
   "type": "module",
   "engines": {
@@ -31,7 +31,8 @@
     "node-cron": "^3.0.3",
     "pdfkit": "^0.20.2",
     "resend": "^6.32.1",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "ws": "^8.23.4"
   },
   "overrides": {
     "uuid": "^11.1.1",

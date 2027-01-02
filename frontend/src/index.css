@@ -1,4 +1,4 @@
-/* ===== Coding Challenge Platform - Modern LeetCode Style Dark Theme ===== */
+/* ===== Cogniclash - Modern LeetCode Style Dark Theme ===== */
 
 :root {
   /* Backgrounds */
@@ -1826,6 +1826,111 @@ canvas {
   }
 }
 
+.role-navigation-collapse-toggle {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.role-navigation-collapse-toggle:hover {
+  border-color: var(--accent-blue-bright);
+  color: var(--text-primary);
+}
+
+.role-navigation-account a,
+.role-navigation-account button {
+  gap: 9px;
+}
+
+.role-navigation-account svg {
+  flex: 0 0 auto;
+}
+
+.app-shell-body-authenticated.app-shell-body-navigation-collapsed,
+.desktop-app-shell .app-shell-body.app-shell-body-navigation-collapsed {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+
+@media (min-width: 761px) {
+  .role-navigation {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .role-navigation-header {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .role-navigation-welcome {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .role-navigation-caption {
+    margin-right: 4px;
+    margin-left: 4px;
+  }
+
+  .role-navigation-links a,
+  .role-navigation-account a,
+  .role-navigation-account button {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .role-navigation.is-collapsed {
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+
+  .role-navigation.is-collapsed .role-navigation-header {
+    justify-content: center;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .role-navigation.is-collapsed .role-navigation-welcome,
+  .role-navigation.is-collapsed .role-navigation-caption,
+  .role-navigation.is-collapsed .role-navigation-links a span,
+  .role-navigation.is-collapsed .role-navigation-account a span,
+  .role-navigation.is-collapsed .role-navigation-account button span,
+  .role-navigation.is-collapsed .role-navigation-account [role="alert"] {
+    display: none;
+  }
+
+  .role-navigation.is-collapsed .role-navigation-collapse-toggle {
+    margin: 0 auto;
+  }
+
+  .role-navigation.is-collapsed .role-navigation-links a,
+  .role-navigation.is-collapsed .role-navigation-account a,
+  .role-navigation.is-collapsed .role-navigation-account button {
+    justify-content: center;
+    padding-right: 0;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .role-navigation-collapse-toggle {
+    display: none;
+  }
+
+  .app-shell-body-authenticated.app-shell-body-navigation-collapsed,
+  .desktop-app-shell .app-shell-body.app-shell-body-navigation-collapsed {
+    grid-template-columns: 58px minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 760px) {
   .app-shell-body-authenticated,
   .desktop-app-shell .app-shell-body.app-shell-body-authenticated {
@@ -2949,8 +3054,9 @@ canvas {
 }
 
 .app-shell-page {
+  flex: 1 0 auto;
   min-width: 0;
-  min-height: 100%;
+  min-height: 0;
 }
 
 .app-shell-page > *,

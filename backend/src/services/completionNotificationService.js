@@ -229,6 +229,7 @@ export function dispatchBattleRoomCompletionEmail(submissionId, options = {}) {
         challengeName: snapshot.roomTitle,
         rank: snapshot.rank,
         totalParticipants: snapshot.totalParticipants,
+        teammateNames: snapshot.teammateNames || submission.teammateNames || [],
         completedAt: snapshot.completedAt,
       });
       return {

@@ -22,7 +22,7 @@ export default function InstallDesktop() {
     if (isMobileDevice()) {
       event.preventDefault();
       setDownloadNotice(
-        "The CogniClash desktop app is available on Windows. Open this page on a desktop computer to download it.",
+        "The Cogniclash desktop app is available on Windows. Open this page on a desktop computer to download it.",
       );
     }
   };
@@ -41,11 +41,11 @@ export default function InstallDesktop() {
             ? "This supervised evaluation runs in the"
             : "Supervised evaluations run in the"}
           <br />
-          <span>CogniClash desktop app</span>
+          <span>Cogniclash desktop app</span>
         </h1>
         <p className="install-desktop-copy">
           This evaluation uses a secure desktop environment to support a
-          consistent experience for everyone. Install the free CogniClash app
+          consistent experience for everyone. Install the free Cogniclash app
           on Windows, then sign in with your existing account.
         </p>
         <div className="install-desktop-meta">
@@ -61,7 +61,7 @@ export default function InstallDesktop() {
           target="_blank"
           rel="noreferrer"
         >
-          Download CogniClash <ArrowUpRight size={15} />
+          Download Cogniclash <ArrowUpRight size={15} />
         </a>
         {downloadNotice && (
           <p className="install-desktop-copy" role="status">
@@ -76,7 +76,7 @@ export default function InstallDesktop() {
             <CheckCircle2 size={14} /> Download and run the installer.
           </li>
           <li>
-            <CheckCircle2 size={14} /> Sign in with your existing CogniClash
+            <CheckCircle2 size={14} /> Sign in with your existing Cogniclash
             account.
           </li>
           <li>

@@ -22,6 +22,7 @@ import {
   formatInputWithParameters,
   MAX_DISPLAYED_TEST_CASES,
 } from "../utils/helpers";
+import { limitRunFeedback } from "../utils/limitRunFeedback";
 import {
   beginExecutionTrace,
   finishExecutionTrace,
@@ -608,13 +609,14 @@ export default function BattleRoomChallenge() {
     setError("");
 
     try {
-      const result = await runQuestionSolution({
+      const rawResult = await runQuestionSolution({
         roomCode,
         questionId: question._id,
         code: codeSnapshot,
         language: selectedLanguage,
         question,
       });
+      const result = limitRunFeedback(rawResult);
 
       const runResult = {
         status: result.status || "RUN_COMPLETED",
@@ -992,6 +994,25 @@ export default function BattleRoomChallenge() {
               }}
             >
               <Code2 size={12} /> Java
+            </span>
+            <span
+              style={{
+                background: "var(--bg-card)",
+                border: "1px solid var(--border-color)",
+                borderRadius: 6,
+                padding: "4px 10px",
+                fontSize: 11,
+                color: "var(--text-muted)",
+                fontFamily: "var(--font-ui)",
+              }}
+            >
+              Proctoring: {[
+                room.proctoring?.fullscreen !== false && "Fullscreen",
+                room.proctoring?.tabSwitch !== false && "Tab switching",
+                room.proctoring?.windowBlur !== false && "Focus",
+                room.proctoring?.copyPaste !== false && "Copy/paste",
+                room.proctoring?.devTools !== false && "Shortcuts",
+              ].filter(Boolean).join(", ") || "Off"}
             </span>
           </div>
           <p
@@ -1631,7 +1652,7 @@ export default function BattleRoomChallenge() {
                   </p>
                 </div>
 
-                {question?.examples && question.examples.length > 0 && (
+                {question?.testCases && question.testCases.length > 0 && (
                   <div style={{ marginBottom: 12 }}>
                     <div
                       style={{
@@ -1643,14 +1664,14 @@ export default function BattleRoomChallenge() {
                         marginBottom: 6,
                       }}
                     >
-                      Examples ({Math.min(question.examples.length, MAX_DISPLAYED_TEST_CASES)})
+                      Visible test cases ({Math.min(question.testCases.length, MAX_DISPLAYED_TEST_CASES)})
                       {question.hiddenTestCaseCount > 0
                         ? ` · ${question.hiddenTestCaseCount} hidden`
                         : ""}
                     </div>
-                    {question.examples
+                    {question.testCases
                       .slice(0, MAX_DISPLAYED_TEST_CASES)
-                      .map((ex, idx) => (
+                      .map((testCase, idx) => (
                         <div
                           key={idx}
                           style={{
@@ -1671,21 +1692,21 @@ export default function BattleRoomChallenge() {
                               fontFamily: "var(--font-ui)",
                             }}
                           >
-                            Example {idx + 1}
+                            Test case {idx + 1}
                           </div>
                           <div style={{ color: "var(--text-muted)" }}>
                             Input:{" "}
                             <span style={{ color: "var(--syntax-string)" }}>
-                              {formatInputWithParameters(ex.input, question.signature)}
+                              {formatInputWithParameters(testCase.input, question.signature)}
                             </span>
                           </div>
                           <div style={{ color: "var(--text-muted)" }}>
                             Output:{" "}
                             <span style={{ color: "var(--syntax-keyword)" }}>
-                              {ex.output}
+                              {testCase.expectedOutput}
                             </span>
                           </div>
-                          {ex.explanation && (
+                          {testCase.description && (
                             <div
                               style={{
                                 color: "var(--text-muted)",
@@ -1693,7 +1714,7 @@ export default function BattleRoomChallenge() {
                                 fontFamily: "var(--font-ui)",
                               }}
                             >
-                              Explanation: {ex.explanation}
+                              Explanation:                               {testCase.description}
                             </div>
                           )}
                         </div>
@@ -1922,7 +1943,7 @@ export default function BattleRoomChallenge() {
               ) : verificationFailed ? (
                 <>
                   <strong>Evaluation failed.</strong>{" "}
-                  CogniClash could not complete this submission. Retry to try
+                  Cogniclash could not complete this submission. Retry to try
                   again.
                 </>
               ) : (
@@ -1982,6 +2003,7 @@ export default function BattleRoomChallenge() {
         assessmentType="BATTLE_ROOM"
         onIntegrityEvent={handleIntegrityEvent}
         enabled={proctorEnabled && !submitted}
+        proctoring={room.proctoring}
         showIntegrityWarnings={false}
         onExit={exitChallenge}
       />

@@ -162,7 +162,7 @@ export async function buildAttemptReportPdf(userId, attemptId) {
       .fontSize(8)
       .fillColor("#94a3b8")
       .text(
-        "CogniClash is a product of AMUX. This report is generated from the evaluation data available at the time of submission.",
+        "Cogniclash is a product of AMUX. This report is generated from the evaluation data available at the time of submission.",
         54,
         780,
         { width: 487 },

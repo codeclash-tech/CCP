@@ -45,6 +45,10 @@ export async function getStoredCredential(key) {
   return localStorage.getItem(key);
 }
 
+export function getAccessToken() {
+  return getStoredCredential(ACCESS_TOKEN_KEY);
+}
+
 export async function hasStoredCredential() {
   const [accessToken, refreshToken] = await Promise.all([
     getStoredCredential(ACCESS_TOKEN_KEY),

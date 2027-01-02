@@ -1,14 +1,14 @@
-# CogniClash — Complete Product Guide (how the app works)
+# Cogniclash — Complete Product Guide (how the app works)
 
-> **What this document is:** a single, accurate walkthrough of the CogniClash platform as it exists in this repository — what it does, who uses it, what each role can do, and how every main flow works end to end. It is derived from the current code (routes, controllers, models, pages), not from older notes.
+> **What this document is:** a single, accurate walkthrough of the Cogniclash platform as it exists in this repository — what it does, who uses it, what each role can do, and how every main flow works end to end. It is derived from the current code (routes, controllers, models, pages), not from older notes.
 >
-> **Naming note:** the product is branded **CogniClash** (previously "CodeClash"). The internal desktop scheme and some package identifiers still use `codeclash` (e.g. `codeclash://app`, `window.codeClashDesktop`). Both desktop origins (`codeclash://app` and `cogniclash://app`) are accepted.
+> **Compatibility note:** existing desktop integrations retain legacy `codeclash` protocol and bridge identifiers. The packaged Electron renderer continues to use `codeclash://app`; the backend accepts both desktop origins.
 
 ---
 
-## 1. What CogniClash is
+## 1. What Cogniclash is
 
-CogniClash is a **secure coding assessment + adaptive learning platform** used by institutions, colleges, bootcamps and hiring teams. It has three core experiences on one shared account:
+Cogniclash is a **secure coding assessment + adaptive learning platform** used by institutions, colleges, bootcamps and hiring teams. It has three core experiences on one shared account:
 
 1. **Battle Rooms** — private, timed contests created by an organisation/organiser. Participants join with a room key.
 2. **Daily Global Challenge** — one server-scheduled public challenge per day with individual and organisation rankings.
@@ -42,7 +42,7 @@ The desktop app adds these capabilities that the browser does not have:
 
 ## 3. Roles — who they are and what they can do
 
-CogniClash has exactly **three** effective roles. The backend derives the role from the user record (`getAssessmentRole`), and the UI mirrors the same mapping (`frontend/src/routes/roleAccess.js`).
+Cogniclash has exactly **three** effective roles. The backend derives the role from the user record (`getAssessmentRole`), and the UI mirrors the same mapping (`frontend/src/routes/roleAccess.js`).
 
 | Role | How you get it | What it means |
 |---|---|---|
@@ -150,7 +150,7 @@ Mitigations (anti-abuse): login/OTP/reset endpoints are rate-limited **per accou
 
 1. **Admin authors** the global challenge question and **publishes** it.
 2. A scheduler derives a **24-hour cycle per day** (IST midnight → midnight), assigns the published question, and freezes the eligible roster at cycle start.
-3. A candidate opens **Challenges** → **Today's CogniClash Challenge** → `/weekly-assessment`. They see today's question and their participation state; eligibility is enforced against the frozen roster.
+3. A candidate opens **Challenges** → **Today's Cogniclash Challenge** → `/weekly-assessment`. They see today's question and their participation state; eligibility is enforced against the frozen roster.
 4. The candidate **submits once per day**. The submission follows the same server-authoritative pipeline as battle rooms (nonce replay protection, desktop-or-local execution grant lifecycle, background verification worker, hidden cases graded but never shown).
 5. **Scoring**: `points × passed / total`. One attempt per day per candidate.
 6. **Rankings** per cycle:

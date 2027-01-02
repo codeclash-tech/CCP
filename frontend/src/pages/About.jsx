@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   BarChart3,
@@ -89,11 +89,11 @@ export default function About() {
           </span>
           <h1>Measure skill, not just practice.</h1>
           <p>
-            CogniClash is AMUX's skill-evaluation product. Organizations and
+            Cogniclash is AMUX's skill-evaluation product. Organizations and
             learners use it to run coding battles, daily challenges, and concept
             evaluations — every attempt scored, ranked, and reported. Whether
             you're a creator looking to host an evaluation or a participant
-            ready to prove your ability, CogniClash has you covered.
+            ready to prove your ability, Cogniclash has you covered.
           </p>
           <div className="about-hero-actions">
             {isDesktop ? (
@@ -117,7 +117,7 @@ export default function About() {
         </div>
         <aside
           className="about-hero-stats"
-          aria-label="CogniClash community"
+          aria-label="Cogniclash community"
           aria-busy={statsLoading}
         >
           <div className="about-stat-card">
@@ -248,7 +248,7 @@ export default function About() {
           <span className="about-eyebrow">Built for practical practice</span>
           <h2>Focused evaluations, with clear outcomes.</h2>
           <p>
-            CogniClash brings challenge authoring, timed problem solving, code
+            Cogniclash brings challenge authoring, timed problem solving, code
             execution, and result tracking together. It gives creators a
             straightforward way to run an evaluation and gives participants a
             clear place to prove what they can do.
@@ -265,7 +265,7 @@ export default function About() {
             <h3>Web for practice, desktop for strict evaluations</h3>
             <p>
               Everything you see on this site is the same interface you get
-              inside the CogniClash desktop app. Practice and browsing work on
+              inside the Cogniclash desktop app. Practice and browsing work on
               the web; strict evaluations and graded coding tests open in a
               proctored desktop environment, so they run in the Windows app
               only. Starting one from the web takes you straight to the
@@ -299,7 +299,7 @@ export default function About() {
         </div>
         {isDesktop ? (
           <Link className="btn-primary" to="/register">
-            Join CogniClash <ArrowRight size={16} />
+            Join Cogniclash <ArrowRight size={16} />
           </Link>
         ) : (
           <a
@@ -308,12 +308,12 @@ export default function About() {
             target="_blank"
             rel="noreferrer"
           >
-            <Download size={16} /> Get CogniClash
+            <Download size={16} /> Get Cogniclash
           </a>
         )}
       </section>
       <p className="about-byline">
-        CogniClash is a product of{" "}
+        Cogniclash is a product of{" "}
         <a href="https://amux.in" target="_blank" rel="noreferrer">
           AMUX
         </a>

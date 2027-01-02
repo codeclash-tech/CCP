@@ -97,6 +97,24 @@ export async function recordAssessmentIntegrityEvent(req, res) {
   ) {
     return res.status(403).json({ error: "This account is not participating in the active assessment." });
   }
+  if (assessmentType === "BATTLE_ROOM") {
+    const room = await BattleRoom.findById(assessmentId).select("proctoring").lean();
+    const methodByEvent = {
+      FULLSCREEN_EXIT: "fullscreen",
+      TAB_SWITCH: "tabSwitch",
+      WINDOW_BLUR: "windowBlur",
+      COPY_ATTEMPT: "copyPaste",
+      PASTE_ATTEMPT: "copyPaste",
+      DEVTOOLS_OPEN: "devTools",
+      KEYBOARD_SHORTCUT: "devTools",
+    };
+    const method = methodByEvent[eventType];
+    if (method && room?.proctoring?.[method] === false) {
+      return res.status(403).json({
+        error: "This integrity method is disabled for the battle room.",
+      });
+    }
+  }
 
   const key = {
     assessmentType,

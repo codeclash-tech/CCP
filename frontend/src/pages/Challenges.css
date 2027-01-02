@@ -191,6 +191,18 @@
   margin-top: 34px;
 }
 
+.challenge-room-card .cc-card-head {
+  justify-content: space-between;
+}
+
+.challenge-room-card .cc-card-meta {
+  align-items: flex-start;
+}
+
+.challenge-room-card .cc-card-enter {
+  margin-left: auto;
+}
+
 .challenges-battles h2 {
   margin: 0 0 14px;
   font-size: 19px;

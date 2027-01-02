@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -18,7 +18,6 @@ import { Link } from "react-router-dom";
 import api from "../services/api";
 import MathContent from "../components/MathContent";
 import {
-  createSpeechInputProvider,
   createSpeechOutputProvider,
   getVoiceProfileChoices,
 } from "../services/learningVoiceService";
@@ -103,9 +102,6 @@ const EMPTY_TOPIC = {
   exercises: [],
   subtopics: [],
 };
-function toLines(value) {
-  return Array.isArray(value) ? value : String(value || "").split(/\r?\n/);
-}
 function linesToText(value) {
   return Array.isArray(value) ? value.join("\n") : String(value || "");
 }
@@ -5075,10 +5071,6 @@ function StudentLearning() {
   const [savedProgramIds, setSavedProgramIds] = useState([]);
   const [moduleData, setModuleData] = useState(null);
   const [topicContent, setTopicContent] = useState(null);
-  const [objectiveStates, setObjectiveStates] = useState([]);
-  const [taskResponses, setTaskResponses] = useState({});
-  const [taskResults, setTaskResults] = useState({});
-  const [taskBusyId, setTaskBusyId] = useState("");
   const [moduleLoadingId, setModuleLoadingId] = useState("");
   const [topicLoadingId, setTopicLoadingId] = useState("");
   const [purchaseLoadingId, setPurchaseLoadingId] = useState("");
@@ -5096,18 +5088,12 @@ function StudentLearning() {
   const [nickname, setNickname] = useState("");
   const [nicknameDraft, setNicknameDraft] = useState("");
   const [voiceError, setVoiceError] = useState("");
-  const [voiceInputState, setVoiceInputState] = useState("idle");
-  const voiceInputStopRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [topicsExpanded, setTopicsExpanded] = useState(false);
-  const [courseSummary, setCourseSummary] = useState(null);
   const voiceProviders = useMemo(
-    () => ({
-      input: createSpeechInputProvider(window),
-      output: createSpeechOutputProvider(window),
-    }),
+    () => createSpeechOutputProvider(window),
     [],
   );
   const voiceChoices = useMemo(
@@ -5170,7 +5156,7 @@ function StudentLearning() {
         behavior: "smooth",
       });
     }
-  }, [messages, busy, voiceInputState]);
+  }, [messages, busy]);
 
   const loadStudentData = async () => {
     setProgramsLoading(true);
@@ -5195,13 +5181,6 @@ function StudentLearning() {
     return voiceProviders.output.onVoicesChanged(refreshVoices);
   }, [voiceProviders]);
 
-  useEffect(
-    () => () => {
-      void voiceInputStopRef.current?.({ transcribe: false });
-    },
-    [],
-  );
-
   useEffect(() => {
     if (!voiceChoices[voiceProfile] && voiceChoices.boy) setVoiceProfile("boy");
     else if (!voiceChoices[voiceProfile] && voiceChoices.girl)
@@ -5218,47 +5197,12 @@ function StudentLearning() {
   const completedTopicIds = new Set(
     (moduleData?.progress?.completedTopicIds || []).map(String),
   );
-  const currentObjective = selectedTopic?.objectiveDefinitions?.find(
-    (objective) =>
-      objectiveStates.some(
-        (state) =>
-          state.objectiveKey === objective.key && state.state !== "MASTERED",
-      ),
-  );
-  const isVerificationStage = [
-    "OBJECTIVE_VERIFICATION",
-    "VERIFICATION_HINT",
-  ].includes(session?.learningStage);
-  const availableTasks = currentObjective
-    ? [
-        ...(selectedTopic?.exercises || []).map((exercise) => ({
-          ...exercise,
-          subtopicId: "",
-        })),
-        ...(selectedTopic?.subtopics || []).flatMap((subtopic) =>
-          (subtopic.exercises || []).map((exercise) => ({
-            ...exercise,
-            subtopicId: String(subtopic._id),
-          })),
-        ),
-      ].filter(
-        (exercise) =>
-          !exercise.objectiveKeys?.length ||
-          exercise.objectiveKeys.includes(currentObjective.key),
-      )
-    : [];
   const beginSession = async (module, topic) => {
     if (!topic) return;
     voiceProviders.output?.cancel();
-    await voiceInputStopRef.current?.({ transcribe: false });
-    voiceInputStopRef.current = null;
-    setVoiceInputState("idle");
     setMessage("");
     setTopicContent(null);
     setTopicComplete(false);
-    setObjectiveStates([]);
-    setTaskResponses({});
-    setTaskResults({});
     const { data } = await api.post("/learning/sessions", {
       moduleId: module._id,
       topicId: topic._id,
@@ -5268,15 +5212,6 @@ function StudentLearning() {
       `/learning/programs/${module.programId}/modules/${module._id}/topics/${topic._id}`,
     );
     setTopicContent(topicResponse.topic);
-    setObjectiveStates(topicResponse.objectiveProgress || []);
-    setTaskResults(
-      Object.fromEntries(
-        (topicResponse.taskResults || []).map((result) => [
-          String(result.taskId),
-          result,
-        ]),
-      ),
-    );
     setTopicComplete(
       (topicResponse.objectiveProgress || []).length > 0 &&
         topicResponse.objectiveProgress.every(
@@ -5315,10 +5250,6 @@ function StudentLearning() {
     setSelectedProgramId(String(programId));
     setError("");
     setNotice("");
-    api
-      .get(`/learning/certification/${programId}/summary`)
-      .then(({ data }) => setCourseSummary(data))
-      .catch(() => setCourseSummary(null));
   };
 
   const openModule = async (programId, moduleId) => {
@@ -5364,7 +5295,6 @@ function StudentLearning() {
       } else {
         setTopicId("");
         setTopicContent(null);
-        setObjectiveStates([]);
         setSession(null);
         setMessages([]);
         setTopicComplete(true);
@@ -5419,10 +5349,7 @@ function StudentLearning() {
     }
   };
 
-  const sendMessage = async (
-    input = message,
-    { transcribedFromSpeech = false } = {},
-  ) => {
+  const sendMessage = async (input = message) => {
     const text = String(input || "").trim();
     if (!text || !session || !nickname) return;
     voiceProviders.output?.cancel();
@@ -5441,20 +5368,16 @@ function StudentLearning() {
           message: text,
           language: "en",
           studentName: nickname,
-          inputTranscribedFromSpeech: transcribedFromSpeech,
         },
       );
       setSession(data.session);
       setMessages(data.session.messages || []);
-      if (Array.isArray(data.objectiveProgress)) {
-        setObjectiveStates(data.objectiveProgress);
-      }
       if (
         data.objectiveCompleted &&
         data.session?.learningStage === "OBJECTIVE_VERIFICATION"
       ) {
         setNotice(
-          "The teaching part of this objective is complete. Try the practice task below to show what you know.",
+          "The teaching part of this objective is complete. Continue with the tutor to show what you know.",
         );
       }
       if (data.progress) {
@@ -5516,151 +5439,6 @@ function StudentLearning() {
     }
   };
 
-  const submitTask = async (event, exercise) => {
-    event.preventDefault();
-    if (!session || !selectedTopic || taskBusyId) return;
-    const taskId = String(exercise._id);
-    const response = taskResponses[taskId] ?? exercise.starterCode ?? "";
-    const submission =
-      exercise.type === "CODE"
-        ? String(response)
-        : exercise.type === "MATH"
-          ? {
-              answer: String(taskResponses[`${taskId}:answer`] || ""),
-              reasoning: String(taskResponses[`${taskId}:reasoning`] || ""),
-            }
-          : { answer: String(response) };
-    if (
-      exercise.type === "MATH"
-        ? !submission.answer.trim()
-        : !String(response).trim()
-    )
-      return;
-    setTaskBusyId(taskId);
-    setError("");
-    try {
-      const { data } = await api.post(
-        `/learning/modules/${moduleData.module._id}/topics/${selectedTopic._id}/exercises/${taskId}`,
-        {
-          submission,
-          sessionId: session._id,
-          subtopicId: exercise.subtopicId || undefined,
-        },
-      );
-      setTaskResults((current) => ({
-        ...current,
-        [taskId]: {
-          accepted: data.accepted,
-          status: data.status,
-          feedback: data.feedback,
-          evaluation: data.evaluation,
-          visibleResults: data.visibleResults || [],
-        },
-      }));
-      if (data.session) {
-        setSession(data.session);
-        setMessages(data.session.messages || []);
-      }
-      setObjectiveStates(data.objectiveProgress || []);
-      if (data.progress) {
-        setModuleData(
-          (current) =>
-            current && {
-              ...current,
-              progress: data.progress,
-              certificate: data.certificate || current.certificate,
-            },
-        );
-        const states = data.objectiveProgress || [];
-        if (
-          states.length &&
-          states.every((state) => state.state === "MASTERED")
-        ) {
-          const completed = new Set(
-            (data.progress.completedTopicIds || []).map(String),
-          );
-          const nextTopic = moduleData.module.topics.find(
-            (topic) =>
-              !completed.has(String(topic._id)) &&
-              (topic.prerequisiteTopicIds || []).every((requiredId) =>
-                completed.has(String(requiredId)),
-              ),
-          );
-          if (nextTopic) {
-            setNotice(
-              "You demonstrated every objective. Moving to the next topic.",
-            );
-            await beginSession(moduleData.module, nextTopic);
-          } else {
-            setTopicComplete(true);
-            setSession(null);
-            setNotice("You have mastered every objective in this topic.");
-          }
-        }
-        await loadStudentData();
-        if (data.courseCertificate) {
-          setNotice(
-            data.courseCertificateEmailSent
-              ? "You completed the whole course! Your course certificate has been emailed and is available to download."
-              : "You completed the whole course! Your course certificate is ready to download.",
-          );
-        } else if (data.certificate) {
-          setNotice(
-            data.certificateEmailSent
-              ? "You completed this module. Your certificate is ready and has been emailed."
-              : "You completed this module. Your certificate is ready to download.",
-          );
-        }
-      }
-      if (data.session?.awaitingTeachingIntroduction) {
-        await beginSession(moduleData.module, selectedTopic);
-      }
-    } catch (submitError) {
-      setError(
-        submitError.message ||
-          "The task could not be evaluated. Your response is still available to retry.",
-      );
-    } finally {
-      setTaskBusyId("");
-    }
-  };
-
-  const startVoiceInput = async () => {
-    voiceProviders.output?.cancel();
-    if (!voiceProviders.input) {
-      setVoiceError(
-        "Offline speech input is not available in this desktop runtime. You can still type to the tutor.",
-      );
-      return;
-    }
-    if (voiceInputStopRef.current) {
-      const stop = voiceInputStopRef.current;
-      voiceInputStopRef.current = null;
-      await stop();
-      return;
-    }
-    if (["requesting", "transcribing"].includes(voiceInputState)) return;
-    setVoiceError("");
-    try {
-      voiceInputStopRef.current = await voiceProviders.input.start({
-        onInterim: (transcript) => setMessage(transcript),
-        onTranscript: (transcript) => {
-          void sendMessage(transcript, { transcribedFromSpeech: true });
-        },
-        onError: setVoiceError,
-        onStateChange: (state) => {
-          setVoiceInputState(state);
-          if (state === "idle") voiceInputStopRef.current = null;
-        },
-      });
-    } catch (speechError) {
-      setVoiceInputState("idle");
-      setVoiceError(
-        speechError.message || "Could not start microphone capture.",
-      );
-    }
-  };
-
   const requestPurchase = async ({ moduleId: requestedModuleId }) => {
     setError("");
     setNotice("");
@@ -5685,7 +5463,7 @@ function StudentLearning() {
         amount: data.checkout.amount,
         currency: data.checkout.currency,
         order_id: data.checkout.orderId,
-        name: "CogniClash",
+        name: "Cogniclash",
         description: data.checkout.moduleTitle,
         handler: async (paymentResponse) => {
           setPurchaseLoadingId(String(requestedModuleId));
@@ -5727,9 +5505,6 @@ function StudentLearning() {
   };
 
   const closeModule = () => {
-    void voiceInputStopRef.current?.({ transcribe: false });
-    voiceInputStopRef.current = null;
-    setVoiceInputState("idle");
     voiceProviders.output?.cancel();
     setModuleData(null);
     setTopicId("");
@@ -5958,22 +5733,6 @@ function StudentLearning() {
                       </button>
                     </div>
                   </form>
-                )}
-                {voiceInputState === "recording" && (
-                  <p className="learning-help" role="status">
-                    Listening… Tap the microphone again to stop recording.
-                  </p>
-                )}
-                {voiceInputState === "requesting" && (
-                  <p className="learning-help" role="status">
-                    Requesting microphone access…
-                  </p>
-                )}
-                {voiceInputState === "transcribing" && (
-                  <p className="learning-help" role="status">
-                    Transcribing locally. First use may download the offline
-                    speech model.
-                  </p>
                 )}
                 {voiceError && (
                   <p
@@ -6331,7 +6090,7 @@ export default function LearningCenter({ adminView = false }) {
         This learning area is not available to your account.
       </p>
       <Link to="/" className="learning-link-button">
-        Return to CogniClash
+        Return to Cogniclash
       </Link>
     </div>
   );

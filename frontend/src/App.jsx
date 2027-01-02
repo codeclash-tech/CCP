@@ -6,9 +6,9 @@ const AppRouter = lazy(() => import("./routes/AppRouter"));
 
 function WebBrandOnly() {
   return (
-    <main className="web-brand-only" aria-label="CogniClash">
+    <main className="web-brand-only" aria-label="Cogniclash">
       <img src="/favicon.svg" alt="" aria-hidden="true" />
-      <span>CogniClash</span>
+      <span>Cogniclash</span>
     </main>
   );
 }

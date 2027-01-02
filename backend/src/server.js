@@ -30,6 +30,7 @@ import licenseRoutes from "./routes/licenseRoutes.js";
 import learningStrictRoutes from "./routes/learningStrictRoutes.js";
 import { initializeEligibilityHistory } from "./services/weeklyAssessmentService.js";
 import { checkLicenseExpiry } from "./services/licenseExpiryService.js";
+import { attachBattleRoomLeaderboardSocket } from "./services/battleRoomLeaderboardSocket.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -138,6 +139,7 @@ export async function start() {
     console.log(`Health check: http://localhost:${PORT}/api/health`);
     console.log(`Environment: ${config.NODE_ENV}`);
   });
+  const closeLeaderboardSocket = attachBattleRoomLeaderboardSocket(server);
 
   // Keep-alive tuning: keep idle sockets around for reuse so bursts of
   // requests from 100+ concurrent participants reuse connections instead of
@@ -159,6 +161,7 @@ export async function start() {
   // Graceful shutdown so in-flight requests finish cleanly on deploys/restarts.
   const shutdown = (signal) => {
     console.log(`[Process] ${signal} received; shutting down gracefully.`);
+    closeLeaderboardSocket();
     server.close(() => process.exit(0));
     // Force-exit if connections hang.
     setTimeout(() => process.exit(1), 10_000).unref();

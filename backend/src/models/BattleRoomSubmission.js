@@ -158,6 +158,8 @@ const questionResultSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    runAttempts: { type: Number, default: 0, min: 0 },
+    submitAttempts: { type: Number, default: 0, min: 0 },
     output: {
       type: String,
       default: "",
@@ -218,9 +220,11 @@ const battleRoomSubmissionSchema = new mongoose.Schema(
     participantEmail: { type: String, trim: true, lowercase: true, default: "" },
     participantName: { type: String, default: "Participant", trim: true },
     participantOrganization: { type: String, default: "Unspecified", trim: true },
-    // Optional team name supplied by a participant when joining a battle.
-    // Shown on leaderboards when present.
     teamName: { type: String, trim: true, maxlength: 60, default: "" },
+    teammateNames: {
+      type: [{ type: String, trim: true, maxlength: 60 }],
+      default: [],
+    },
     questionResults: [questionResultSchema],
     totalScore: {
       type: Number,
@@ -280,6 +284,10 @@ const battleRoomSubmissionSchema = new mongoose.Schema(
       rank: { type: Number, default: 0 },
       totalParticipants: { type: Number, default: 0 },
       totalTestCases: { type: Number, min: 0, default: 0 },
+      teammateNames: {
+        type: [{ type: String, trim: true, maxlength: 60 }],
+        default: [],
+      },
       completedAt: { type: Date, default: null },
     },
     disqualifyReason: {
@@ -329,6 +337,7 @@ battleRoomSubmissionSchema.methods.toPublicJSON = function () {
     participantName: this.participantName,
     participantOrganization: this.participantOrganization,
     teamName: this.teamName || "",
+    teammateNames: this.teammateNames || [],
     totalScore:
       this.status === "COMPLETED" || this.status === "DISQUALIFIED"
         ? this.totalScore
@@ -385,6 +394,8 @@ battleRoomSubmissionSchema.methods.toPublicJSON = function () {
         memoryUsed:
           qr.verificationStatus === "VERIFIED" ? qr.memoryUsed : null,
         timeToSolve: qr.timeToSolve,
+        runAttempts: qr.runAttempts || 0,
+        submitAttempts: qr.submitAttempts || 0,
         output: getParticipantExecutionOutput(results),
         error: sanitizeParticipantExecutionError(qr.status, qr.error),
         results,

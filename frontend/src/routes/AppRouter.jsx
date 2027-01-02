@@ -60,6 +60,7 @@ const isDesktop = isDesktopRuntime();
 
 function AppLayout({ children }) {
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [navigationCollapsed, setNavigationCollapsed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(
     () =>
       typeof document !== "undefined" && Boolean(document.fullscreenElement),
@@ -83,13 +84,15 @@ function AppLayout({ children }) {
       {isDesktop && !isFullscreen && <DesktopTitleBar />}
       {!isFullscreen && !user && <Navbar />}
       <div
-        className={`app-shell-body${user ? " app-shell-body-authenticated" : ""}${isDesktop && !user ? " desktop-app-shell-unauthenticated" : ""}`}
+        className={`app-shell-body${user ? " app-shell-body-authenticated" : ""}${user && navigationCollapsed ? " app-shell-body-navigation-collapsed" : ""}${isDesktop && !user ? " desktop-app-shell-unauthenticated" : ""}`}
       >
         {user && (
           <RoleNavigation
             open={navigationOpen}
+            collapsed={navigationCollapsed}
             onNavigate={() => setNavigationOpen(false)}
             onToggle={setNavigationOpen}
+            onToggleCollapsed={setNavigationCollapsed}
           />
         )}
         {user && navigationOpen && (
@@ -122,7 +125,7 @@ function StrictDesktopGate() {
     if (isMobileDevice()) {
       event.preventDefault();
       setDownloadNotice(
-        "The CogniClash desktop app is available on Windows. Open this page on a desktop computer to download it.",
+        "The Cogniclash desktop app is available on Windows. Open this page on a desktop computer to download it.",
       );
     }
   };
@@ -137,12 +140,12 @@ function StrictDesktopGate() {
         <h1>
           This evaluation runs in the
           <br />
-          <span>CogniClash desktop app</span>
+          <span>Cogniclash desktop app</span>
         </h1>
         <p className="install-desktop-copy">
           This supervised evaluation uses a secure desktop environment to
           support a consistent experience for everyone. Install the free
-          CogniClash app on Windows, then sign in with your existing account.
+          Cogniclash app on Windows, then sign in with your existing account.
         </p>
         <div className="install-desktop-meta">
           <span>
@@ -157,7 +160,7 @@ function StrictDesktopGate() {
           target="_blank"
           rel="noreferrer"
         >
-          Download CogniClash <ArrowUpRight size={15} />
+          Download Cogniclash <ArrowUpRight size={15} />
         </a>
         {downloadNotice && (
           <p className="install-desktop-copy" role="status">
@@ -165,11 +168,11 @@ function StrictDesktopGate() {
           </p>
         )}
         <Link to="/" className="btn-secondary install-desktop-back">
-          Back to CogniClash
+          Back to Cogniclash
         </Link>
         <ol className="install-desktop-steps">
           <li>Download and run the installer.</li>
-          <li>Sign in with your existing CogniClash account.</li>
+          <li>Sign in with your existing Cogniclash account.</li>
           <li>Return to your evaluation to continue.</li>
         </ol>
       </div>
@@ -233,7 +236,7 @@ function AccessDeniedPage() {
     <section className="development-route-page" role="alert">
       <h1>Access denied</h1>
       <p>
-        This section is available only to the authorized CogniClash role for
+        This section is available only to the authorized Cogniclash role for
         this account.
       </p>
     </section>
@@ -274,23 +277,27 @@ function UnauthenticatedOnlyPage({ mode }) {
   const { isAuthenticated, sessionError, refreshProfile } = useAuth();
   if (sessionError && !isAuthenticated) {
     return (
-      <div className="web-auth-session-note" role="status">
-        Your saved session could not be verified. You can still sign in.
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={refreshProfile}
-        >
-          Retry
-        </button>
-      </div>
+      <AppLayout>
+        <div className="web-auth-session-note" role="status">
+          Your saved session could not be verified. You can still sign in.
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={refreshProfile}
+          >
+            Retry
+          </button>
+        </div>
+      </AppLayout>
     );
   }
   if (isAuthenticated) return <Navigate to="/" replace />;
   return (
-    <Suspense fallback={<AuthRouteSkeleton />}>
-      <AuthPage mode={mode} />
-    </Suspense>
+    <AppLayout>
+      <Suspense fallback={<AuthRouteSkeleton />}>
+        <AuthPage mode={mode} />
+      </Suspense>
+    </AppLayout>
   );
 }
 
@@ -454,13 +461,8 @@ export default function AppRouter() {
           <Route
             path="/learning"
             element={
-              <ProtectedLayout
-                allowedRoles={[
-                  ASSESSMENT_ROLES.CANDIDATE,
-                  ASSESSMENT_ROLES.ORGANIZATION_USER,
-                ]}
-              >
-                <LearningCenter />
+              <ProtectedLayout>
+                <Navigate to="/" replace />
               </ProtectedLayout>
             }
           />

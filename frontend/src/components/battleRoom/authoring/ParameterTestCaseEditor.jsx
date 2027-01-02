@@ -1,5 +1,10 @@
-import { PlusCircle, Trash2, Eye, EyeOff } from "lucide-react";
+import { useState } from "react";
+import { PlusCircle, Trash2, Eye, EyeOff, Braces } from "lucide-react";
 import { PARAM_PLACEHOLDER } from "../../../utils/constants";
+import {
+  createParameterTestCasesJsonSample,
+  parseParameterTestCasesJson,
+} from "../../../utils/battleRoomTestCases";
 
 const inputStyle = {
   width: "100%",
@@ -32,6 +37,8 @@ export default function ParameterTestCaseEditor({
 }) {
   const params = Array.isArray(signature?.params) ? signature.params : [];
   const caseList = Array.isArray(cases) ? cases : [];
+  const [jsonText, setJsonText] = useState("");
+  const [jsonError, setJsonError] = useState("");
 
 const updateValue = (caseIndex, paramName, value) => {
     const updated = [...caseList];
@@ -55,6 +62,21 @@ const updateValue = (caseIndex, paramName, value) => {
 
   const removeCase = (index) => {
     onChange(caseList.filter((_, i) => i !== index));
+  };
+
+  const importJsonCases = () => {
+    setJsonError("");
+    try {
+      const imported = parseParameterTestCasesJson(
+        jsonText,
+        params,
+        caseList.length,
+      );
+      onChange([...caseList, ...imported]);
+      setJsonText("");
+    } catch (error) {
+      setJsonError(error.message || "Could not import these test cases.");
+    }
   };
 
   if (params.length === 0) {
@@ -82,6 +104,51 @@ const updateValue = (caseIndex, paramName, value) => {
         generates expected outputs automatically. Use the <strong>Hidden</strong> toggle to keep a test case
         out of participant previews (hidden cases are still used for grading).
       </p>
+
+      <div style={{ marginBottom: 16, padding: 12, border: "1px solid var(--border-color)", borderRadius: 8, background: "var(--bg-elevated)" }}>
+        <label style={{ color: "var(--text-secondary)", fontSize: 11, display: "block", marginBottom: 6 }}>
+          Import multiple cases as JSON
+        </label>
+        <textarea
+          aria-label="Test cases JSON"
+          value={jsonText}
+          onChange={(event) => {
+            setJsonText(event.target.value);
+            setJsonError("");
+          }}
+          rows={7}
+          spellCheck={false}
+          placeholder={createParameterTestCasesJsonSample(params)}
+          style={{ ...inputStyle, resize: "vertical", fontSize: 11, lineHeight: 1.5 }}
+        />
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setJsonText(createParameterTestCasesJsonSample(params));
+              setJsonError("");
+            }}
+            style={{ padding: "6px 12px", fontSize: 11 }}
+          >
+            <Braces size={13} /> Insert sample
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={importJsonCases}
+            disabled={!jsonText.trim() || caseList.length >= 50}
+            style={{ padding: "6px 12px", fontSize: 11 }}
+          >
+            Import and append
+          </button>
+        </div>
+        {jsonError && (
+          <p role="alert" style={{ color: "var(--color-danger)", fontSize: 11, margin: "8px 0 0" }}>
+            {jsonError}
+          </p>
+        )}
+      </div>
 
       {/* Column header */}
       <div

@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 // REMOVED: getPublicLeaderboard
 import {
   getRoomLeaderboard,
+  connectRoomLeaderboard,
   downloadRoomResultsExcel,
   closeRoom,
   getRoomResultDelivery,
@@ -102,17 +103,6 @@ function getRankDisplay(rank) {
   return "#" + rank;
 }
 
-function formatDuration(secs) {
-  if (!secs && secs !== 0) return "—";
-  secs = Math.round(secs);
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  const s = secs % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
-  return `${s}s`;
-}
-
 export default function BattleRoomLeaderboard() {
   const { roomCode } = useParams();
   const navigate = useNavigate();
@@ -126,6 +116,7 @@ export default function BattleRoomLeaderboard() {
   );
   const [loading, setLoading] = useState(!cachedLeaderboard);
   const [error, setError] = useState("");
+  const [liveStatus, setLiveStatus] = useState("Connecting to live leaderboard...");
   const [successMessage, setSuccessMessage] = useState("");
   const [isCreator, setIsCreator] = useState(
     cachedLeaderboard?.isCreator || false,
@@ -155,7 +146,8 @@ export default function BattleRoomLeaderboard() {
       setError("");
       setLoading(!cached);
     }
-    let interval;
+    let fallbackInterval;
+    let stopSocket;
 
     const loadLeaderboard = async () => {
       if (requestInFlight) return;
@@ -199,16 +191,59 @@ export default function BattleRoomLeaderboard() {
     };
 
     loadLeaderboard();
-    interval = setInterval(() => {
-      if (document.visibilityState === "visible") loadLeaderboard();
-    }, 10000);
+    const enableFallback = (socketError) => {
+      if (!active) return;
+      setLiveStatus("Live updates unavailable; refreshing periodically.");
+      if (!fallbackInterval) {
+        fallbackInterval = setInterval(() => {
+          if (document.visibilityState === "visible") loadLeaderboard();
+        }, 10000);
+      }
+      if (!hasLoadedDataRef.current) {
+        setError(socketError.message || "Live leaderboard connection failed.");
+      }
+    };
+    stopSocket = connectRoomLeaderboard(roomCode, {
+      onData: (data) => {
+        if (!active) return;
+        if (fallbackInterval) {
+          clearInterval(fallbackInterval);
+          fallbackInterval = null;
+        }
+        setRoom(data.room);
+        setLeaderboard(data.leaderboard || []);
+        setIsCreator(data.isCreator);
+        writeLeaderboardCache(roomCode, userId, data);
+        setLiveStatus("Live updates connected");
+        setError("");
+        hasLoadedDataRef.current = true;
+        if (
+          data.isCreator &&
+          data.room?.status === "CLOSED" &&
+          loadedDeliveryRoomRef.current !== roomCode
+        ) {
+          getRoomResultDelivery(roomCode)
+            .then((delivery) => {
+              if (!active) return;
+              setResultDelivery(delivery);
+              loadedDeliveryRoomRef.current = roomCode;
+            })
+            .catch((deliveryError) => {
+              if (active) setError(deliveryError.message || "Could not load certificate delivery status.");
+            });
+        }
+      },
+      onError: enableFallback,
+    });
+
     const refreshOnReturn = () => {
       if (document.visibilityState === "visible") loadLeaderboard();
     };
     document.addEventListener("visibilitychange", refreshOnReturn);
     return () => {
       active = false;
-      clearInterval(interval);
+      clearInterval(fallbackInterval);
+      stopSocket?.();
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
   }, [navigate, roomCode, refreshVersion, userId]);
@@ -380,6 +415,16 @@ export default function BattleRoomLeaderboard() {
               </span>
             ) : null}
           </p>
+          <div
+            role="status"
+            style={{
+              color: liveStatus === "Live updates connected" ? "var(--color-success)" : "var(--text-muted)",
+              fontSize: 11,
+              marginTop: 6,
+            }}
+          >
+            <span aria-hidden="true">● </span>{liveStatus}
+          </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {isCreator ? (
@@ -553,8 +598,8 @@ export default function BattleRoomLeaderboard() {
             style={{
               display: "grid",
               gridTemplateColumns:
-                "50px minmax(160px, 1.1fr) minmax(140px, 1fr) minmax(120px, 0.9fr) 90px 110px 90px 90px",
-              minWidth: 920,
+                "60px minmax(220px, 1.4fr) 100px 120px minmax(260px, 1.6fr)",
+              minWidth: 780,
               gap: 12,
               padding: "8px 16px",
               borderBottom: "1px solid var(--border-color)",
@@ -567,13 +612,10 @@ export default function BattleRoomLeaderboard() {
             }}
           >
             <div style={{ textAlign: "center" }}>Rank</div>
-            <div>Name</div>
-            <div>Team</div>
-            <div>Organization</div>
+            <div>Team / nickname</div>
             <div style={{ textAlign: "right" }}>Score</div>
-            <div style={{ textAlign: "center" }}>Tests passed</div>
-            <div style={{ textAlign: "center" }}>Time</div>
-            <div style={{ textAlign: "center" }}>Status</div>
+            <div style={{ textAlign: "center" }}>Solved</div>
+            <div>Attempts by question</div>
           </div>
 
           {leaderboard.length === 0 ? (
@@ -595,8 +637,8 @@ export default function BattleRoomLeaderboard() {
                 style={{
                   display: "grid",
                   gridTemplateColumns:
-                    "50px minmax(160px, 1.1fr) minmax(140px, 1fr) minmax(120px, 0.9fr) 90px 110px 90px 90px",
-                  minWidth: 920,
+                    "60px minmax(220px, 1.4fr) 100px 120px minmax(260px, 1.6fr)",
+                  minWidth: 780,
                   gap: 12,
                   padding: "10px 16px",
                   borderBottom: "1px solid var(--border-color)",
@@ -647,48 +689,19 @@ export default function BattleRoomLeaderboard() {
                       (you)
                     </span>
                   )}
-                </div>
-                <div
-                  style={{
-                    color: "var(--text-muted)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {row.teamName ? (
-                    <span
+                  {row.teammateNames?.length > 0 && (
+                    <div
                       style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        padding: "2px 9px",
-                        borderRadius: 999,
-                        background: "rgba(168, 85, 247, 0.13)",
-                        border: "1px solid rgba(168, 85, 247, 0.3)",
-                        color: "#e4d0ff",
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        maxWidth: "100%",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
+                        color: "var(--text-muted)",
+                        fontSize: 10,
+                        fontWeight: 400,
+                        whiteSpace: "normal",
+                        marginTop: 4,
                       }}
-                      title={row.teamName}
                     >
-                      {row.teamName}
-                    </span>
-                  ) : (
-                    <span style={{ color: "var(--text-faint)" }}>—</span>
+                      Teammates: {row.teammateNames.join(", ")}
+                    </div>
                   )}
-                </div>
-                <div
-                  style={{
-                    color: "var(--text-muted)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {row.organization}
                 </div>
                 <div
                   style={{
@@ -702,28 +715,25 @@ export default function BattleRoomLeaderboard() {
                 <div
                   style={{ color: "var(--text-muted)", textAlign: "center" }}
                 >
-                  {row.totalPassed}/{row.totalTestCases ?? row.totalQuestions}
+                  {row.solvedCount || 0}/{room?.questionCount || row.totalQuestions}
                 </div>
-                <div
-                  style={{ color: "var(--text-muted)", textAlign: "center" }}
-                >
-                  {formatDuration(row.timeToSolve)}
-                </div>
-                <div style={{ textAlign: "center" }}>
-                  <span
-                    style={{
-                      color:
-                        row.status === "DISQUALIFIED"
-                          ? "var(--color-danger)"
-                          : "var(--color-success)",
-                      fontWeight: 600,
-                      fontSize: 11,
-                    }}
-                  >
-                    {row.status === "DISQUALIFIED"
-                      ? "Disqualified"
-                      : "Completed"}
-                  </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {(row.attemptsByQuestion || []).map((attempt, index) => (
+                    <span
+                      key={attempt.questionId}
+                      title={`${attempt.questionTitle}: ${attempt.attempts} attempt(s)`}
+                      style={{
+                        color: "var(--text-secondary)",
+                        background: "var(--bg-card)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: 6,
+                        padding: "4px 7px",
+                        fontSize: 10,
+                      }}
+                    >
+                      Q{index + 1}: {attempt.attempts}
+                    </span>
+                  ))}
                 </div>
               </div>
             ))

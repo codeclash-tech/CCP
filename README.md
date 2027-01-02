@@ -1,6 +1,6 @@
-# CodeClash — Coding Challenge & Learning Platform
+# Cogniclash — Coding Challenge & Learning Platform
 
-CodeClash (an Amux product) is a secure coding assessment and adaptive-learning platform for colleges, bootcamps, and hiring teams. It combines **Battle Rooms** (private timed contests), a **Daily Global Challenge** (server-scheduled daily contest with organization rankings), an **Adaptive Learning Center** (AI-tutored, purchase-gated courses), certificates, and an admin/creator back office — all judged server-side on an isolated Java execution engine.
+Cogniclash (an Amux product) is a secure coding assessment and adaptive-learning platform for colleges, bootcamps, and hiring teams. It combines **Battle Rooms** (private timed contests), a **Daily Global Challenge** (server-scheduled daily contest with organization rankings), an **Adaptive Learning Center** (AI-tutored, purchase-gated courses), certificates, and an admin/creator back office — all judged server-side on an isolated Java execution engine.
 
 ---
 
@@ -85,7 +85,7 @@ CodeClash (an Amux product) is a secure coding assessment and adaptive-learning 
 ```mermaid
 flowchart TD
     A[Web App React 19 + Vite] --> B[Express API :5000]
-    D[Electron Desktop App CodeClash] --> B
+    D[Electron Desktop App Cogniclash] --> B
 
     B --> C[MongoDB]
     B --> E[Secure Code Engine :8080<br/>isolated Java execution]

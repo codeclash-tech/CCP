@@ -1,5 +1,5 @@
 export const DOWNLOAD_URL =
-  "https://github.com/codeclash-tech/CCP/releases/download/v1.0.0/CogniClash.Setup.exe";
+  "https://github.com/codeclash-tech/CCP/releases/download/v1.0.0/Cogniclash.Setup.exe";
 
 const MOBILE_DEVICE_PATTERN =
   /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile|tablet/i;

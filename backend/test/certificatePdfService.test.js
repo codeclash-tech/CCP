@@ -33,6 +33,7 @@ test("battle certificates retain the battle title and rank layout in PDF format"
   const pdf = await createCertificatePdfBuffer({
     challengeType: "BATTLE_ROOM",
     participantName: "Battle Participant",
+    teammateNames: ["Teammate One", "Teammate Two"],
     challengeName: "Algorithms Room",
     rank: 2,
     totalParticipants: 12,

@@ -1,9 +1,9 @@
 {
-  "name": "codeclash-desktop",
+  "name": "cogniclash-desktop",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Windows desktop shell for CogniClash",
+  "description": "Windows desktop shell for Cogniclash",
   "main": "src/main/index.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -21,7 +21,7 @@
   },
   "build": {
     "appId": "com.codeclash.desktop",
-    "productName": "CogniClash",
+    "productName": "Cogniclash",
     "directories": {
       "output": "release"
     },
@@ -53,7 +53,7 @@
       }
     ],
     "win": {
-      "icon": "assets/codeclash.ico",
+      "icon": "assets/cogniclash.ico",
       "target": [
         {
           "target": "nsis",
@@ -62,7 +62,7 @@
           ]
         }
       ],
-      "artifactName": "CodeClash Setup.${ext}"
+      "artifactName": "Cogniclash Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,

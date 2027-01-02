@@ -144,7 +144,7 @@ export class PersistentSpeechWorker {
         this.rejectPendingRequests(
           code === 0
             ? "The local speech recognition worker stopped."
-            : "The local speech recognition worker failed. Restart CodeClash to try again.",
+            : "The local speech recognition worker failed. Restart Cogniclash to try again.",
         );
         this.child = null;
       });
@@ -201,7 +201,7 @@ export class PersistentSpeechWorker {
   async stop() {
     if (!this.child) return;
     const child = this.child;
-    this.rejectPendingRequests("CodeClash is shutting down.");
+    this.rejectPendingRequests("Cogniclash is shutting down.");
     await new Promise((resolve) => {
       const timeout = setTimeout(() => {
         child.kill();

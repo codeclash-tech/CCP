@@ -74,7 +74,7 @@ test("only Super Admin users pass protected admin routes", () => {
   );
 });
 
-test("role navigation keeps admin links exclusive and removes settings/create shortcuts", () => {
+test("role navigation hides Thrive from candidates and organization accounts", () => {
   for (const role of [
     ASSESSMENT_ROLES.CANDIDATE,
     ASSESSMENT_ROLES.ORGANIZATION_USER,
@@ -102,19 +102,26 @@ test("role navigation keeps admin links exclusive and removes settings/create sh
     ["/admin", "/admin/organisations", "/admin/learning"],
   );
   assert.equal(
-    ROLE_NAVIGATION[ASSESSMENT_ROLES.CANDIDATE].find(({ path }) => path === "/learning")
-      ?.desktopOnly,
-    undefined,
-  );
-  assert.equal(
     ROLE_NAVIGATION[ASSESSMENT_ROLES.SUPER_ADMIN].find(({ path }) => path === "/admin/learning")
       ?.desktopOnly,
     undefined,
   );
+  for (const role of [
+    ASSESSMENT_ROLES.CANDIDATE,
+    ASSESSMENT_ROLES.ORGANIZATION_USER,
+  ]) {
+    assert.equal(
+      ROLE_NAVIGATION[role].some(({ label, path }) =>
+        label === "Thrive" || path === "/learning",
+      ),
+      false,
+    );
+  }
   assert.equal(
-    ROLE_NAVIGATION[ASSESSMENT_ROLES.CANDIDATE].find(({ path }) => path === "/learning")
-      ?.label,
-    "Thrive",
+    ROLE_NAVIGATION[ASSESSMENT_ROLES.SUPER_ADMIN].some(
+      ({ label, path }) => label === "Thrive" && path === "/admin/learning",
+    ),
+    true,
   );
   for (const links of Object.values(ROLE_NAVIGATION)) {
     assert.equal(

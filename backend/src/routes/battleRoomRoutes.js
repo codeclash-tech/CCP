@@ -7,11 +7,13 @@ import {
   updateRoomAllowlist,
   startRoom,
   getRoomByCode,
+  getRoomJoinInfo,
   joinRoom,
   prepareDesktopSubmission,
   finalizeDesktopLocalSubmission,
   submitQuestionSolution,
   runQuestionSolution,
+  recordQuestionRunAttempt,
   endTest,
   disqualifyRoomSubmission,
   getRoomLeaderboard,
@@ -20,6 +22,7 @@ import {
   getLeaderboardByRoomCodePublic,
   getMyRooms,
   getJoinedRooms,
+  getDiscoverableRooms,
   deleteRoom,
   shareKey,
   reuseRoom,
@@ -79,6 +82,7 @@ router.delete(
 );
 router.post("/create", ...creatorAuth, createRoom);
 router.get("/:roomCode/edit", ...creatorAuth, getRoomForEdit);
+router.get("/:roomCode/join-info", authenticate, getRoomJoinInfo);
 router.put("/:roomCode", ...creatorAuth, updateRoom);
 router.get("/:roomCode/participants", ...creatorAuth, getRoomParticipants);
 router.put("/:roomCode/allowlist", ...creatorAuth, updateRoomAllowlist);
@@ -86,6 +90,7 @@ router.post("/:roomCode/start", ...creatorAuth, startRoom);
 router.post("/join", authenticate, joinLimiter, joinRoom);
 router.get("/my-rooms", ...creatorAuth, getMyRooms);
 router.get("/joined-rooms", authenticate, getJoinedRooms);
+router.get("/discoverable", authenticate, getDiscoverableRooms);
 router.get("/:roomCode", authenticate, getRoomByCode);
 
 // Creator-only actions
@@ -118,6 +123,12 @@ router.post(
   authenticate,
   executionLimiter,
   runQuestionSolution,
+);
+router.post(
+  "/:roomCode/run-attempt",
+  authenticate,
+  executionLimiter,
+  recordQuestionRunAttempt,
 );
 
 // End test (finalize the user's submission as completed)

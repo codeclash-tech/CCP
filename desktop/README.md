@@ -1,4 +1,4 @@
-# CodeClash Desktop
+# Cogniclash Desktop
 
 The desktop shell reuses the existing React/Vite renderer and Java execution
 engine. Electron starts the engine on loopback, keeps its random API key in the
@@ -32,7 +32,7 @@ For local execution, install a Java 21 JDK and set `JAVA_HOME` to its directory.
 Then run `npm run dev` from `desktop`. The command starts Vite and Electron and
 builds the engine JAR if it is missing. The backend remains a separate service.
 The development app uses the frontend `.env` API URL; packaged builds default
-to CodeClash's hosted API and do not include the frontend `.env` URL.
+to Cogniclash's hosted API and do not include the frontend `.env` URL.
 Packaged renderer content is served from the secure `codeclash://app` origin;
 the backend CORS allowlist must include that origin for desktop sign-in.
 
@@ -48,7 +48,7 @@ npm run package:win
 
 The build creates a trimmed Java runtime that includes `javac`, packages the
 engine JAR and renderer as application resources, and produces
-`desktop\release\CodeClash Setup.exe`. Candidates do not need to install Java,
+`desktop\release\Cogniclash Setup.exe`. Candidates do not need to install Java,
 Node.js, Maven, or start a server manually.
 
 Packaged builds use the hosted API by default. To build an installer that

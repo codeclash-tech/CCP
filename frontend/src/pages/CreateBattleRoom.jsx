@@ -1,4 +1,4 @@
-﻿import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { createRoom, getRoomForEdit, updateRoom } from "../services/battleRoomService";
 import { saveCreatorProfile } from "../services/platformService";
@@ -62,6 +62,14 @@ const emptyQuestion = {
   referenceSolutionLanguage: "java",
   // Step 5 — parameter-based test cases
   testCases: [],
+};
+
+const DEFAULT_PROCTORING = {
+  fullscreen: true,
+  tabSwitch: true,
+  windowBlur: true,
+  copyPaste: true,
+  devTools: true,
 };
 
 function toLocalDateTime(value) {
@@ -133,6 +141,11 @@ export default function CreateBattleRoom() {
   const [title, setTitle] = useState(initialDraft?.title || "");
   const [description, setDescription] = useState(initialDraft?.description || "");
   const [maxParticipants, setMaxParticipants] = useState(initialDraft?.maxParticipants || 100);
+  const [teamCapacity, setTeamCapacity] = useState(initialDraft?.teamCapacity || 1);
+  const [proctoring, setProctoring] = useState({
+    ...DEFAULT_PROCTORING,
+    ...(initialDraft?.proctoring || {}),
+  });
   const [startDate, setStartDate] = useState(initialDraft?.startDate || "");
   const [endDate, setEndDate] = useState(initialDraft?.endDate || "");
 
@@ -166,6 +179,8 @@ export default function CreateBattleRoom() {
         setTitle(room.title || "");
         setDescription(room.description || "");
         setMaxParticipants(room.maxParticipants || 100);
+        setTeamCapacity(room.teamCapacity || 1);
+        setProctoring({ ...DEFAULT_PROCTORING, ...(room.proctoring || {}) });
         setStartDate(toLocalDateTime(room.startDate || room.startTime));
         setEndDate(toLocalDateTime(room.endDate || room.endTime));
         setQuestions((room.questions || []).map((question) => {
@@ -207,6 +222,8 @@ export default function CreateBattleRoom() {
           title,
           description,
           maxParticipants,
+          teamCapacity,
+          proctoring,
           startDate,
           endDate,
           questions,
@@ -226,6 +243,8 @@ export default function CreateBattleRoom() {
     endDate,
     loadingEdit,
     maxParticipants,
+    teamCapacity,
+    proctoring,
     questions,
     startDate,
     title,
@@ -440,6 +459,8 @@ export default function CreateBattleRoom() {
           };
         }),
         maxParticipants,
+        teamCapacity,
+        proctoring,
         candidateAccess: "OPEN",
         allowedEmails: [],
         moderationAction: "DISQUALIFY",
@@ -565,9 +586,9 @@ export default function CreateBattleRoom() {
                 />
               )}
               <div style={{ padding: 16, background: "var(--bg-card)", border: "1px solid var(--border-color)", borderRadius: 8 }}>
-                <h2 style={{ color: "var(--text-primary)", fontSize: 14 }}>Benefits of becoming a CogniClash partner</h2>
+                <h2 style={{ color: "var(--text-primary)", fontSize: 14 }}>Benefits of becoming a Cogniclash partner</h2>
                 <ul style={{ display: "grid", gap: 8, margin: "12px 0 0 18px", color: "var(--text-secondary)", fontSize: 12, lineHeight: 1.6 }}>
-                  <li>Priority access to upcoming CogniClash features.</li>
+                  <li>Priority access to upcoming Cogniclash features.</li>
                   <li>Reduced pricing on eligible future platform features.</li>
                   <li>Access to partner discounts on AMUX products when available.</li>
                   <li>Priority handling for AMUX service requests.</li>
@@ -587,7 +608,7 @@ export default function CreateBattleRoom() {
                 <span>
                   I am authorized to represent this organization, agree to the
                   partner program, and allow AMUX to display its name and logo
-                  on the CogniClash About page.
+                  on the Cogniclash About page.
                 </span>
               </label>
             </div>
@@ -685,6 +706,47 @@ export default function CreateBattleRoom() {
               <label style={labelStyle}>Max Participants</label>
               <input type="number" value={maxParticipants} onChange={(e) => setMaxParticipants(parseInt(e.target.value) || 10)} min={1} max={500} style={inputStyle} />
             </div>
+            <div>
+              <label style={labelStyle}>Participants per team</label>
+              <select
+                value={teamCapacity}
+                onChange={(event) => setTeamCapacity(Number(event.target.value))}
+                style={inputStyle}
+              >
+                {[1, 2, 3, 4, 5].map((capacity) => (
+                  <option key={capacity} value={capacity}>
+                    {capacity} {capacity === 1 ? "participant (individual)" : "participants per team"}
+                  </option>
+                ))}
+              </select>
+              <p style={{ color: "var(--text-muted)", fontSize: 11, margin: "5px 0 0" }}>
+                One person codes. Joining participants enter their nickname and {teamCapacity - 1} teammate name{teamCapacity === 2 ? "" : "s"}.
+              </p>
+            </div>
+            <fieldset style={{ border: "1px solid var(--border-color)", borderRadius: 8, padding: 12, margin: 0 }}>
+              <legend style={{ ...labelStyle, padding: "0 5px", margin: 0 }}>Proctoring methods</legend>
+              <p style={{ color: "var(--text-muted)", fontSize: 11, margin: "0 0 8px" }}>
+                Only selected methods will be enforced and recorded during this battle.
+              </p>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8 }}>
+                {[
+                  ["fullscreen", "Require fullscreen"],
+                  ["tabSwitch", "Detect tab switching"],
+                  ["windowBlur", "Detect window focus loss"],
+                  ["copyPaste", "Block and record copy/paste"],
+                  ["devTools", "Block developer-tools shortcuts"],
+                ].map(([key, label]) => (
+                  <label key={key} style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--text-secondary)", fontSize: 12 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(proctoring[key])}
+                      onChange={(event) => setProctoring((current) => ({ ...current, [key]: event.target.checked }))}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <h3 style={{ color: "var(--text-muted)", fontSize: 12, fontFamily: "var(--font-ui)", margin: "4px 0 -4px", textTransform: "uppercase", letterSpacing: "0.5px" }}>
               Battle schedule *
             </h3>
@@ -967,7 +1029,7 @@ export default function CreateBattleRoom() {
               Room owner
             </h2>
             <p style={{ color: "var(--text-muted)", fontSize: 12, margin: "0 0 14px" }}>
-              This room will be owned by your authenticated CogniClash account. You do not need to verify again to create another room.
+              This room will be owned by your authenticated Cogniclash account. You do not need to verify again to create another room.
             </p>
             <div style={{ color: "var(--text-primary)", fontSize: 13 }}>
               {user?.name} <span style={{ color: "var(--text-muted)" }}>· {user?.email}</span>

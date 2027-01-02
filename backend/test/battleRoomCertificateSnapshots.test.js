@@ -13,6 +13,7 @@ test("completed eligible submissions receive current certificate snapshots and r
       totalScore: 100,
       totalPassed: 2,
       totalFailed: 0,
+      teammateNames: ["Teammate One", "Teammate Two"],
       questionResults: [{ timeToSolve: 10 }],
       submittedAt: new Date("2026-10-26T06:00:00.000Z"),
     },
@@ -60,6 +61,7 @@ test("completed eligible submissions receive current certificate snapshots and r
       rank: 1,
       totalParticipants: 3,
       totalTestCases: 2,
+      teammateNames: ["Teammate One", "Teammate Two"],
       completedAt: submissions[0].submittedAt,
     });
     assert.deepEqual(updates.get("partially-solved"), {
@@ -68,6 +70,7 @@ test("completed eligible submissions receive current certificate snapshots and r
       rank: 2,
       totalParticipants: 3,
       totalTestCases: 2,
+      teammateNames: [],
       completedAt: submissions[1].submittedAt,
     });
     assert.equal(updates.get("no-passing-cases"), null);

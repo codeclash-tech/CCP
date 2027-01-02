@@ -1,6 +1,11 @@
-﻿import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { joinRoom, getMyRooms, getJoinedRooms } from "../services/battleRoomService";
+import {
+  joinRoom,
+  getMyRooms,
+  getJoinedRooms,
+  getRoomJoinInfo,
+} from "../services/battleRoomService";
 import { formatDate } from "../utils/helpers";
 import {
   Swords,
@@ -161,7 +166,10 @@ export default function BattleRoom() {
   const { user } = useAuth();
 
   const [joinCode, setJoinCode] = useState(location.state?.joinRoomCode || "");
-  const [joinTeamName, setJoinTeamName] = useState("");
+  const [joinNickname, setJoinNickname] = useState("");
+  const [joinTeammateNames, setJoinTeammateNames] = useState([]);
+  const [joinRoomDetails, setJoinRoomDetails] = useState(null);
+  const [loadingJoinRoom, setLoadingJoinRoom] = useState(false);
   const [joinError, setJoinError] = useState("");
   const [joining, setJoining] = useState(false);
   const [activeTab, setActiveTab] = useState(
@@ -213,10 +221,28 @@ export default function BattleRoom() {
       setJoinError("Please enter a room key.");
       return;
     }
+    if (!joinRoomDetails) {
+      setJoinError("Load the room details before joining.");
+      return;
+    }
+    const teammateCount = Math.max(0, (joinRoomDetails.teamCapacity || 1) - 1);
+    if (
+      !joinNickname.trim() ||
+      joinTeammateNames.length !== teammateCount ||
+      joinTeammateNames.some((name) => !name.trim())
+    ) {
+      setJoinError(
+        `Enter your nickname and all ${teammateCount} teammate name${teammateCount === 1 ? "" : "s"}.`,
+      );
+      return;
+    }
     setJoinError("");
     setJoining(true);
     try {
-      await joinRoom(joinCode.trim().toUpperCase(), joinTeamName.trim());
+      await joinRoom(joinCode.trim().toUpperCase(), {
+        nickname: joinNickname.trim(),
+        teammateNames: joinTeammateNames.map((name) => name.trim()),
+      });
       navigate(`/battle-room/${joinCode.trim().toUpperCase()}/challenge`);
     } catch (err) {
       setJoinError(err.message || "Failed to join room. Check the key and try again.");
@@ -224,6 +250,37 @@ export default function BattleRoom() {
       setJoining(false);
     }
   };
+
+  const loadJoinRoomDetails = useCallback(async (roomCode) => {
+    const normalizedCode = String(roomCode || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(normalizedCode)) {
+      setJoinError("Enter a valid 6-character room key.");
+      return;
+    }
+    setJoinCode(normalizedCode);
+    setJoinError("");
+    setLoadingJoinRoom(true);
+    try {
+      const { room } = await getRoomJoinInfo(normalizedCode);
+      setJoinRoomDetails(room);
+      setJoinNickname("");
+      setJoinTeammateNames(
+        Array(Math.max(0, (room.teamCapacity || 1) - 1)).fill(""),
+      );
+    } catch (err) {
+      setJoinRoomDetails(null);
+      setJoinError(err.message || "Could not load this room.");
+    } finally {
+      setLoadingJoinRoom(false);
+    }
+  }, []);
+
+  const handleLoadJoinRoom = () => loadJoinRoomDetails(joinCode);
+
+  useEffect(() => {
+    const roomCode = location.state?.joinRoomCode;
+    if (roomCode) void loadJoinRoomDetails(roomCode);
+  }, [location.state?.joinRoomCode, loadJoinRoomDetails]);
 
   const handleViewLeaderboard = async () => {
     if (!joinCode.trim()) {
@@ -325,14 +382,14 @@ export default function BattleRoom() {
     <div className="battle-room-page" style={{ padding: "24px 32px", margin: "0 auto", width: "100%", boxSizing: "border-box", fontFamily: "var(--font-ui)" }}>
       <blockquote className="battle-room-quote">
         <p>Every great evaluation begins with one bold challenge.</p>
-        <cite>CogniClash</cite>
+        <cite>Cogniclash</cite>
       </blockquote>
       <header className="battle-room-hero">
         <div className="battle-room-hero-copy">
-          <p className="battle-room-hero-eyebrow">CogniClash · CODING EVALUATION</p>
+          <p className="battle-room-hero-eyebrow">Cogniclash · CODING EVALUATION</p>
           <h1>
             <Swords size={25} aria-hidden="true" />
-            CogniClash Battle
+            Cogniclash Battle
           </h1>
           <p>
             Create a private coding evaluation, share its key, and measure
@@ -429,7 +486,7 @@ export default function BattleRoom() {
               Join Battle
             </h2>
             <p style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 12 }}>
-              Enter the room key shared by the creator. Any verified CogniClash account can join.
+              Enter the room key shared by the creator. Any verified Cogniclash account can join.
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ color: "var(--text-secondary)", fontSize: 12 }}>
@@ -438,7 +495,12 @@ export default function BattleRoom() {
               <input
                 type="text"
                 value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setJoinCode(e.target.value.toUpperCase());
+                  setJoinRoomDetails(null);
+                  setJoinNickname("");
+                  setJoinTeammateNames([]);
+                }}
                 placeholder="Enter Room Key (e.g. ABC123)"
                 maxLength={6}
                 style={{
@@ -456,30 +518,66 @@ export default function BattleRoom() {
                 }}
                 onKeyDown={(e) => e.key === "Enter" && handleJoin()}
               />
-              <input
-                type="text"
-                value={joinTeamName}
-                onChange={(e) => setJoinTeamName(e.target.value)}
-                placeholder="Team name (optional)"
-                maxLength={60}
-                aria-label="Team name (optional)"
-                title="Optional team name shown on leaderboards"
-                style={{
-                  background: "var(--bg-card)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: 6,
-                  padding: "9px 12px",
-                  color: "var(--text-primary)",
-                  fontSize: 13,
-                  fontFamily: "var(--font-ui)",
-                  outline: "none",
-                }}
-                onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-              />
-              {joinTeamName.trim() && (
-                <span style={{ color: "var(--text-muted)", fontSize: 11.5 }}>
-                  Team name will appear on the leaderboard.
-                </span>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleLoadJoinRoom}
+                disabled={loadingJoinRoom}
+                style={{ justifyContent: "center" }}
+              >
+                {loadingJoinRoom ? "Loading room..." : "Load room details"}
+              </button>
+              {joinRoomDetails && (
+                <>
+                  <div style={{ color: "var(--text-secondary)", fontSize: 12 }}>
+                    <strong>{joinRoomDetails.title}</strong> · {joinRoomDetails.teamCapacity || 1} participant{(joinRoomDetails.teamCapacity || 1) === 1 ? "" : "s"} per team
+                  </div>
+                  <input
+                    type="text"
+                    value={joinNickname}
+                    onChange={(event) => setJoinNickname(event.target.value)}
+                    placeholder="Your leaderboard nickname"
+                    maxLength={60}
+                    aria-label="Your leaderboard nickname"
+                    required
+                    style={{
+                      background: "var(--bg-card)",
+                      border: "1px solid var(--border-color)",
+                      borderRadius: 6,
+                      padding: "9px 12px",
+                      color: "var(--text-primary)",
+                      fontSize: 13,
+                      fontFamily: "var(--font-ui)",
+                      outline: "none",
+                    }}
+                  />
+                  {joinTeammateNames.map((name, index) => (
+                    <input
+                      key={index}
+                      type="text"
+                      value={name}
+                      onChange={(event) => setJoinTeammateNames((current) =>
+                        current.map((currentName, currentIndex) =>
+                          currentIndex === index ? event.target.value : currentName,
+                        ),
+                      )}
+                      placeholder={`Teammate ${index + 1} name`}
+                      maxLength={60}
+                      aria-label={`Teammate ${index + 1} name`}
+                      required
+                      style={{
+                        background: "var(--bg-card)",
+                        border: "1px solid var(--border-color)",
+                        borderRadius: 6,
+                        padding: "9px 12px",
+                        color: "var(--text-primary)",
+                        fontSize: 13,
+                        fontFamily: "var(--font-ui)",
+                        outline: "none",
+                      }}
+                    />
+                  ))}
+                </>
               )}
               {joinError && (
                 <div role="alert" style={{ color: "var(--color-danger)", fontSize: 12, fontFamily: "var(--font-ui)" }}>
