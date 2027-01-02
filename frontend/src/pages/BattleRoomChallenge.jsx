@@ -170,6 +170,11 @@ function toOfficialConsoleResult(result) {
   };
 }
 
+function formatQuestionPoints(points) {
+  const score = Number(points);
+  return Number.isFinite(score) ? Number(score.toFixed(2)) : 0;
+}
+
 export default function BattleRoomChallenge() {
   const { roomCode } = useParams();
   const navigate = useNavigate();
@@ -213,6 +218,7 @@ export default function BattleRoomChallenge() {
 
   const draftRoomCodeRef = useRef(null);
   const fetchInFlightRef = useRef(false);
+  const submissionSnapshotRevisionRef = useRef(0);
   const codeByQuestionRef = useRef({});
   const resultByQuestionRef = useRef({});
   const seenQuestionIdsRef = useRef(new Set());
@@ -235,12 +241,14 @@ export default function BattleRoomChallenge() {
     if (fetchInFlightRef.current) return;
     fetchInFlightRef.current = true;
     const showInitialLoading = !draftRoomCodeRef.current;
+    const snapshotRevision = submissionSnapshotRevisionRef.current;
     if (showInitialLoading) {
       setLoading(true);
       setError("");
     }
     try {
       const data = await getRoomByCode(roomCode);
+      if (snapshotRevision !== submissionSnapshotRevisionRef.current) return;
       setRoom(data.room);
       setUserSubmissionState(data.userSubmission || null);
       setIsCreator(data.isCreator);
@@ -555,6 +563,7 @@ export default function BattleRoomChallenge() {
       if (!result?.questionResult) {
         throw new Error("The server did not acknowledge this submission. Please retry.");
       }
+      submissionSnapshotRevisionRef.current += 1;
       const qr = result.questionResult;
       codeByQuestionRef.current[question._id] = code;
       saveRoomEditorCache(
@@ -586,6 +595,13 @@ export default function BattleRoomChallenge() {
         failed: qr.verificationStatus === "VERIFIED" ? qr.failed : null,
       };
       setQuestionResults(updated);
+      setUserSubmissionState((current) => ({
+        ...(current || {}),
+        status: result.submissionStatus || current?.status,
+        totalScore: result.totalScore ?? current?.totalScore ?? null,
+        totalPassed: result.totalPassed ?? current?.totalPassed ?? null,
+        totalFailed: result.totalFailed ?? current?.totalFailed ?? null,
+      }));
 
       if (result.allCompleted) {
         setSubmitted(true);
@@ -1637,7 +1653,7 @@ export default function BattleRoomChallenge() {
                               fontSize: 10,
                             }}
                           >
-                            {Math.round(qr.score)}pts
+                            {formatQuestionPoints(qr.score)}pts
                           </span>
                         )}
                       </div>
@@ -1913,7 +1929,7 @@ export default function BattleRoomChallenge() {
                     }}
                   >
                     <CheckCircle2 size={12} /> Submitted (
-                    {Math.round(currentQResult?.score || 0)}pts)
+                    {formatQuestionPoints(currentQResult?.score)}pts)
                   </span>
                 )}
                 <button
