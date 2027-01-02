@@ -108,6 +108,30 @@ function apiEndpoint(apiBaseUrl, endpointPath) {
   return new URL(`${basePath}/${endpoint}`, apiBaseUrl.origin);
 }
 
+async function fetchLocalResultKey({ apiBaseUrl, accessToken, fetchImpl }) {
+  const response = await fetchImpl(
+    apiEndpoint(apiBaseUrl, "auth/local-result-key"),
+    {
+      method: "GET",
+      redirect: "error",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message =
+      body?.error ||
+      `Could not obtain the local result key (HTTP ${response.status}).`;
+    throw new Error(message);
+  }
+  const key = body?.localResultKey;
+  if (typeof key !== "string" || !/^[a-f\d]{64}$/i.test(key)) {
+    throw new Error("The server returned an invalid local result key.");
+  }
+  return key;
+}
+
 function canonicalize(value) {
   if (Array.isArray(value)) return value.map(canonicalize);
   if (value && typeof value === "object") {
@@ -225,6 +249,7 @@ async function submitDesktopLocalResult({
   engine,
   fetchImpl = fetch,
   isPackaged,
+  onLocalResultKey,
   request,
   userId,
   userKeyHex,
@@ -242,6 +267,27 @@ async function submitDesktopLocalResult({
     throw new TypeError("No test cases are available for this question.");
   }
 
+  // Sessions created before the per-user key existed have no stored key.
+  // Fetch it from the authenticated endpoint and let the caller persist it.
+  let resolvedKeyHex = userKeyHex;
+  if (
+    typeof resolvedKeyHex !== "string" ||
+    !/^[a-f\d]{64}$/i.test(resolvedKeyHex)
+  ) {
+    resolvedKeyHex = await fetchLocalResultKey({
+      apiBaseUrl,
+      accessToken: request.accessToken,
+      fetchImpl,
+    });
+    if (typeof onLocalResultKey === "function") {
+      try {
+        await onLocalResultKey(resolvedKeyHex);
+      } catch {
+        // Non-fatal: the submission still proceeds with the fetched key.
+      }
+    }
+  }
+
   const execution = await engine.execute({
     code: request.executionCode || request.code,
     language: request.language || "java",
@@ -257,7 +303,7 @@ async function submitDesktopLocalResult({
         : String(request.questionId || ""),
     code: request.code,
     result,
-    userKeyHex,
+    userKeyHex: resolvedKeyHex,
   });
 
   const isBattleRoom = assessmentType === "BATTLE_ROOM";

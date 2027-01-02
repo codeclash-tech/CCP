@@ -248,6 +248,9 @@ ipcMain.handle("codeclash:assessment-submit", async (event, request) => {
     return await submitDesktopQuestion({
       engine,
       isPackaged: app.isPackaged,
+      onLocalResultKey: async (key) => {
+        await authStore.writeTokens({ localResultKey: key });
+      },
       request,
       userKeyHex: tokens?.localResultKey || request?.localResultKey,
     });
@@ -268,6 +271,9 @@ ipcMain.handle("codeclash:daily-submit", async (event, request) => {
     return await submitDesktopDailyQuestion({
       engine,
       isPackaged: app.isPackaged,
+      onLocalResultKey: async (key) => {
+        await authStore.writeTokens({ localResultKey: key });
+      },
       request,
       userKeyHex: tokens?.localResultKey || request?.localResultKey,
     });

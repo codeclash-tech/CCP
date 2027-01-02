@@ -331,6 +331,30 @@ export async function refreshToken(req, res) {
   }
 }
 
+/**
+ * GET /api/auth/local-result-key
+ *
+ * Returns the per-user key the desktop needs to sign local execution results.
+ * Sessions established before this key existed can call this to obtain it
+ * without signing out.
+ */
+export async function getLocalResultKey(req, res) {
+  try {
+    const key = localResultKeyFor(req.userId);
+    if (!key) {
+      return res.status(503).json({
+        error: "Local result signing is not configured on this server.",
+      });
+    }
+    return res.status(200).json({ localResultKey: key });
+  } catch (error) {
+    console.error("[AuthController] local-result-key failed:", error.message);
+    return res
+      .status(500)
+      .json({ error: "Could not issue the local result key." });
+  }
+}
+
 export async function logout(req, res) {
   try {
     const { sessionId } = req.body;

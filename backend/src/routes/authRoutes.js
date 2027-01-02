@@ -5,6 +5,7 @@ import {
   verifyOTP,
   resendOTPHandler,
   refreshToken,
+  getLocalResultKey,
   logout,
   logoutAllDevices,
   getSessions,
@@ -145,6 +146,7 @@ router.post("/logout", authenticate, logout, auditLogout);
 router.post("/logout-all", authenticate, logoutAllDevices);
 router.get("/sessions", authenticate, getSessions);
 router.get("/profile", authenticate, getProfile);
+router.get("/local-result-key", authenticate, getLocalResultKey);
 router.put("/profile", authenticate, updateProfile);
 
 export default router;

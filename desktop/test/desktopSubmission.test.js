@@ -209,3 +209,50 @@ test("rejects when the local execution engine is unavailable", async () => {
     /local execution engine is unavailable/,
   );
 });
+
+test("fetches and persists the local result key when a session has none", async () => {
+  const fetchedKey = "d".repeat(64);
+  const requests = [];
+  const fetchImpl = async (url, options) => {
+    requests.push({ url: String(url), method: options.method });
+    if (String(url).endsWith("/api/auth/local-result-key")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ localResultKey: fetchedKey }),
+      };
+    }
+    return response({
+      submissionId: "507f1f77bcf86cd799439013",
+      status: "ACCEPTED",
+      questionResult: { status: "ACCEPTED", verificationStatus: "VERIFIED", score: 100 },
+    });
+  };
+  let persistedKey;
+  const result = await submitDesktopQuestion(
+    submissionOptions(fetchImpl, {
+      userKeyHex: null,
+      onLocalResultKey: async (key) => {
+        persistedKey = key;
+      },
+    }),
+  );
+
+  assert.equal(result.questionResult.status, "ACCEPTED");
+  assert.equal(persistedKey, fetchedKey);
+  assert.equal(requests[0].method, "GET");
+  assert.equal(requests.filter((r) => r.method === "POST").length, 1);
+});
+
+test("fails with a clear message when the local result key cannot be fetched", async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith("/api/auth/local-result-key")) {
+      return { ok: false, status: 401, json: async () => ({ error: "Unauthorized" }) };
+    }
+    throw new Error("Submission must not be sent without a key.");
+  };
+  await assert.rejects(
+    submitDesktopQuestion(submissionOptions(fetchImpl, { userKeyHex: null })),
+    /Unauthorized/,
+  );
+});
