@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCorsMiddleware } from "../src/middleware/security.js";
+import {
+  createCorsMiddleware,
+  sanitizeInput,
+} from "../src/middleware/security.js";
 
 function createResponse() {
   const headers = new Map();
@@ -54,5 +57,24 @@ test("does not allow opaque or arbitrary origins", () => {
   );
 
   assert.equal(response.headers.has("access-control-allow-origin"), false);
+  assert.equal(continued, true);
+});
+
+test("preserves source code exactly while sanitizing other request strings", () => {
+  const source = "\n  class Solution {}\n";
+  const request = {
+    body: {
+      code: source,
+      title: "  sample title  ",
+    },
+  };
+  let continued = false;
+
+  sanitizeInput(request, {}, () => {
+    continued = true;
+  });
+
+  assert.equal(request.body.code, source);
+  assert.equal(request.body.title, "sample title");
   assert.equal(continued, true);
 });

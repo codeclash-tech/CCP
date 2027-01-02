@@ -352,6 +352,7 @@ export function securityMiddleware(app) {
 export function sanitizeInput(req, res, next) {
   if (req.body) {
     for (const key in req.body) {
+      if (key === "code") continue;
       if (typeof req.body[key] === "string") {
         // Strip null bytes and control characters
         req.body[key] = req.body[key].replace(
